@@ -1,0 +1,242 @@
+import hashlib
+from datetime import datetime, timedelta, UTC
+from pathlib import Path
+from typing import Optional
+
+import bcrypt
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.responses import JSONResponse
+from jose import JWTError, jwt
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel, ConfigDict, EmailStr
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, create_engine, text
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
+
+
+SECRET_KEY = "change-me-in-production"
+ALGORITHM = "HS256"
+TOKEN_EXPIRE_HOURS = 24
+
+BASE_DIR = Path(__file__).resolve().parent
+STORAGE_DIR = BASE_DIR / "storage"
+STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+
+engine = create_engine(f"sqlite:///{BASE_DIR / 'survey360.db'}", connect_args={"check_same_thread": False})
+SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+auth_scheme = HTTPBearer(auto_error=False)
+
+# bcrypt accepts at most 72 bytes; for longer passwords we pre-hash with SHA256
+BCRYPT_MAX_BYTES = 72
+
+
+def _password_bytes(password: str) -> bytes:
+    raw = password.encode("utf-8")
+    if len(raw) > BCRYPT_MAX_BYTES:
+        raw = hashlib.sha256(raw).hexdigest().encode("utf-8")
+    return raw
+
+
+def hash_password(password: str) -> str:
+    return bcrypt.hashpw(_password_bytes(password), bcrypt.gensalt()).decode("utf-8")
+
+
+def verify_password(plain: str, hashed: str) -> bool:
+    return bcrypt.checkpw(_password_bytes(plain), hashed.encode("utf-8"))
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    email: Mapped[str] = mapped_column(String(255), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    recordings: Mapped[list["Recording"]] = relationship(back_populates="user")
+
+
+class Recording(Base):
+    __tablename__ = "recordings"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    surveyor_name: Mapped[str] = mapped_column(String(100))
+    area_name: Mapped[str] = mapped_column(String(100))
+    district: Mapped[str] = mapped_column(String(100))
+    pin_code: Mapped[str] = mapped_column(String(20))
+    state: Mapped[str] = mapped_column(String(100))
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    remote_path: Mapped[str] = mapped_column(String(500))
+    has_file: Mapped[bool] = mapped_column(Boolean, default=False)
+    user: Mapped[User] = relationship(back_populates="recordings")
+
+
+Base.metadata.create_all(bind=engine)
+
+
+class AuthRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    name: Optional[str] = None
+    email: str
+    password: str
+
+
+class AuthResponse(BaseModel):
+    userId: int
+    name: str
+    email: EmailStr
+    token: str
+
+
+class UploadResponse(BaseModel):
+    recordingId: int
+    remotePath: str
+    uploadedAt: str
+
+
+def db_session():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def create_token(user_id: int) -> str:
+    payload = {"sub": str(user_id), "exp": datetime.now(UTC) + timedelta(hours=TOKEN_EXPIRE_HOURS)}
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def get_user_from_token(token: str, db: Session) -> User:
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        user_id = int(payload["sub"])
+    except (JWTError, ValueError, KeyError):
+        raise HTTPException(status_code=401, detail="Invalid token")
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=401, detail="User not found")
+    return user
+
+
+app = FastAPI(title="Survey 360 API")
+
+
+@app.exception_handler(RequestValidationError)
+def validation_exception_handler(_request, exc: RequestValidationError):
+    errors = exc.errors()
+    first = errors[0] if errors else {}
+    msg = first.get("msg", "Invalid request")
+    loc = first.get("loc", ())
+    if loc:
+        field = loc[-1] if isinstance(loc[-1], str) else ".".join(str(x) for x in loc)
+        msg = f"{field}: {msg}"
+    return JSONResponse(status_code=400, content={"detail": msg})
+
+
+@app.get("/health")
+def health_check(db: Session = Depends(db_session)):
+    db_ok = True
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception:
+        db_ok = False
+    return {
+        "status": "ok" if db_ok else "degraded",
+        "service": "survey360-backend",
+        "database": "ok" if db_ok else "unreachable",
+    }
+
+
+@app.post("/auth/signup", response_model=AuthResponse)
+def signup(request: AuthRequest, db: Session = Depends(db_session)):
+    name = (request.name or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Name is required")
+    email = (request.email or "").strip().lower()
+    if not email:
+        raise HTTPException(status_code=400, detail="Email is required")
+    if not (request.password or "").strip():
+        raise HTTPException(status_code=400, detail="Password is required")
+    if db.query(User).filter(User.email == email).first():
+        raise HTTPException(status_code=400, detail="Email already registered")
+    user = User(name=name, email=email, password_hash=hash_password(request.password))
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return AuthResponse(userId=user.id, name=user.name, email=user.email, token=create_token(user.id))
+
+
+@app.post("/auth/login", response_model=AuthResponse)
+def login(request: AuthRequest, db: Session = Depends(db_session)):
+    email = (request.email or "").strip().lower()
+    user = db.query(User).filter(User.email == email).first()
+    if user is None or not verify_password(request.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    return AuthResponse(userId=user.id, name=user.name, email=user.email, token=create_token(user.id))
+
+
+@app.post("/recordings/upload", response_model=UploadResponse)
+async def upload_recording(
+    token: str = Form(...),
+    surveyorName: str = Form(...),
+    areaName: str = Form(...),
+    district: str = Form(...),
+    pinCode: str = Form(...),
+    state: str = Form(...),
+    capturedAt: str = Form(...),
+    file: Optional[UploadFile] = File(default=None),
+    db: Session = Depends(db_session),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(auth_scheme),
+):
+    # Prefer explicit form token from app; if absent in future, accept Authorization bearer.
+    chosen_token = token
+    if not chosen_token and credentials:
+        chosen_token = credentials.credentials
+    user = get_user_from_token(chosen_token, db)
+
+    try:
+        captured_at_dt = datetime.strptime(capturedAt, "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="capturedAt format must be YYYY-MM-DD HH:MM:SS")
+
+    uploaded_at = datetime.now(UTC)
+    remote_path = f"{user.id}/{areaName}_{int(uploaded_at.timestamp())}"
+    file_saved_path = STORAGE_DIR / remote_path
+    file_saved_path.parent.mkdir(parents=True, exist_ok=True)
+
+    has_file = False
+    if file is not None:
+        suffix = Path(file.filename or "recording.insv").suffix or ".insv"
+        file_saved_path = file_saved_path.with_suffix(suffix)
+        data = await file.read()
+        file_saved_path.write_bytes(data)
+        has_file = True
+    else:
+        file_saved_path = file_saved_path.with_suffix(".metadata")
+        file_saved_path.write_text("No binary file attached; metadata-only upload.")
+
+    recording = Recording(
+        user_id=user.id,
+        surveyor_name=surveyorName,
+        area_name=areaName,
+        district=district,
+        pin_code=pinCode,
+        state=state,
+        captured_at=captured_at_dt,
+        uploaded_at=uploaded_at,
+        remote_path=str(file_saved_path.relative_to(STORAGE_DIR)),
+        has_file=has_file,
+    )
+    db.add(recording)
+    db.commit()
+    db.refresh(recording)
+
+    return UploadResponse(
+        recordingId=recording.id,
+        remotePath=recording.remote_path,
+        uploadedAt=recording.uploaded_at.isoformat(),
+    )
