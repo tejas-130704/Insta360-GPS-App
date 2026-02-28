@@ -1,5 +1,6 @@
 package com.arashivision.sdk.demo.survey360.network
 
+import com.arashivision.sdk.demo.BuildConfig
 import com.google.gson.Gson
 import retrofit2.HttpException
 import okhttp3.OkHttpClient
@@ -9,8 +10,8 @@ import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
 
 object NetworkModule {
-    // Use 10.0.2.2 when running backend on the dev machine.
-    private const val BASE_URL = "http://192.168.1.55:8000/"
+    private val BASE_URL: String
+        get() = BuildConfig.SURVEY_API_BASE_URL
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()

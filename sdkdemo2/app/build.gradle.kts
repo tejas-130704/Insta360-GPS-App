@@ -7,6 +7,8 @@ plugins {
 android {
     namespace = "com.arashivision.sdk.demo"
     compileSdk = 35
+    val debugApiBaseUrl = (project.findProperty("SURVEY_API_BASE_URL_DEBUG") as String?) ?: "http://192.168.1.55:8000/"
+    val releaseApiBaseUrl = (project.findProperty("SURVEY_API_BASE_URL_RELEASE") as String?) ?: "https://replace-with-cloud-run-url/"
 
     defaultConfig {
         applicationId = "com.arashivision.sdk.demo"
@@ -20,6 +22,7 @@ android {
             //noinspection ChromeOsAbiSupport
             abiFilters += listOf("arm64-v8a")
         }
+        buildConfigField("String", "SURVEY_API_BASE_URL", "\"$debugApiBaseUrl\"")
     }
 
     packaging {
@@ -47,9 +50,13 @@ android {
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("release")
+            buildConfigField("String", "SURVEY_API_BASE_URL", "\"$releaseApiBaseUrl\"")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
             )
+        }
+        debug {
+            buildConfigField("String", "SURVEY_API_BASE_URL", "\"$debugApiBaseUrl\"")
         }
     }
 
@@ -70,6 +77,7 @@ android {
     }
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 }
 

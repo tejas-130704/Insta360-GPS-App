@@ -1,11 +1,13 @@
 import hashlib
 import json
+import os
 from datetime import datetime, timedelta, UTC
 from pathlib import Path
 from typing import Optional
 
 import bcrypt
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.responses import JSONResponse
 from jose import JWTError, jwt
@@ -15,15 +17,23 @@ from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Te
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
 
-SECRET_KEY = "change-me-in-production"
+SECRET_KEY = os.getenv("SECRET_KEY", "change-me-in-production")
 ALGORITHM = "HS256"
-TOKEN_EXPIRE_HOURS = 24
+TOKEN_EXPIRE_HOURS = int(os.getenv("TOKEN_EXPIRE_HOURS", "24"))
+CORS_ORIGINS = os.getenv("CORS_ORIGINS", "*")
+DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{Path(__file__).resolve().parent / 'survey360.db'}")
+STORE_METADATA_FILES = os.getenv("STORE_METADATA_FILES", "true").lower() == "true"
 
 BASE_DIR = Path(__file__).resolve().parent
 STORAGE_DIR = BASE_DIR / "storage"
 STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 
-engine = create_engine(f"sqlite:///{BASE_DIR / 'survey360.db'}", connect_args={"check_same_thread": False})
+is_sqlite = DATABASE_URL.startswith("sqlite")
+engine = create_engine(
+    DATABASE_URL,
+    connect_args={"check_same_thread": False} if is_sqlite else {},
+    pool_pre_ping=True,
+)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 auth_scheme = HTTPBearer(auto_error=False)
 
@@ -94,6 +104,9 @@ Base.metadata.create_all(bind=engine)
 
 
 def ensure_runtime_schema():
+    if not is_sqlite:
+        # For non-sqlite environments (e.g., Cloud SQL Postgres), SQLAlchemy models create tables.
+        return
     with engine.begin() as conn:
         cols = [row[1] for row in conn.execute(text("PRAGMA table_info(recordings)")).fetchall()]
         alter_statements = []
@@ -186,6 +199,13 @@ def parse_optional_float(value: Optional[str]) -> Optional[float]:
 
 
 app = FastAPI(title="Survey 360 API")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[origin.strip() for origin in CORS_ORIGINS.split(",")] if CORS_ORIGINS != "*" else ["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.exception_handler(RequestValidationError)
@@ -284,7 +304,7 @@ async def upload_recording(
         data = await file.read()
         file_saved_path.write_bytes(data)
         has_file = True
-    else:
+    elif STORE_METADATA_FILES:
         file_saved_path = file_saved_path.with_suffix(".metadata")
         file_saved_path.write_text(
             json.dumps(
@@ -301,6 +321,14 @@ async def upload_recording(
                 indent=2,
             )
         )
+    else:
+        file_saved_path = Path(f"{remote_path}.metadata")
+
+    persisted_remote_path = (
+        str(file_saved_path.relative_to(STORAGE_DIR))
+        if str(file_saved_path).startswith(str(STORAGE_DIR))
+        else str(file_saved_path)
+    )
 
     recording = Recording(
         user_id=user.id,
@@ -311,7 +339,7 @@ async def upload_recording(
         state=state,
         captured_at=captured_at_dt,
         uploaded_at=uploaded_at,
-        remote_path=str(file_saved_path.relative_to(STORAGE_DIR)),
+        remote_path=persisted_remote_path,
         has_file=has_file,
         recording_logical_name=recordingLogicalName,
         camera_file_name=cameraFileName,

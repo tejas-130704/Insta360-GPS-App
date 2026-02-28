@@ -1,21 +1,30 @@
 # Survey 360 Android + Backend
 
-This repository now includes:
+This repo contains:
 
-- `sdkdemo2/`: Android app with Survey 360 workflow built on Insta360 Android SDK
-- `backend/`: FastAPI server for auth + recording upload metadata/file persistence
+- `sdkdemo2/` - Android app (Insta360 SDK integration + survey workflow)
+- `backend/` - FastAPI backend (auth + recording metadata + GPS track ingestion)
 
-## Android flow implemented
+## Android distribution notes
 
-1. Login / Sign-up
-2. Greeting + camera connect (WiFi / Bluetooth)
-3. Camera/GPS status + survey list + create survey
-4. Survey dashboard with live Insta360 feed and recording controls
-5. Manage recordings (upload/delete)
+API URLs are now build-config based:
 
-## Notes
+- `SURVEY_API_BASE_URL_DEBUG` in `sdkdemo2/gradle.properties`
+- `SURVEY_API_BASE_URL_RELEASE` in `sdkdemo2/gradle.properties`
 
-- Recording metadata is stored locally in Room DB.
-- On stop recording, a survey-area incremental recording name is generated.
-- Upload uses backend endpoint with surveyor + area + district + pin code + state + capture time.
-- If camera WiFi path affects internet, app shows network hint to switch/use mobile data before upload.
+Before release APK build, set:
+
+```properties
+SURVEY_API_BASE_URL_RELEASE=https://<your-cloud-run-url>/
+```
+
+Then build signed release APK:
+
+```bash
+cd sdkdemo2
+./gradlew :app:assembleRelease
+```
+
+## Backend deployment
+
+See `backend/README.md` for local run and Cloud Run + Cloud SQL deployment steps.
