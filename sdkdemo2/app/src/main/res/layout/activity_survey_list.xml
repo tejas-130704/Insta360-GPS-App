@@ -5,10 +5,17 @@
     android:orientation="vertical"
     android:padding="16dp">
 
+    <Button
+        android:id="@+id/btn_back"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Back" />
+
     <TextView
         android:id="@+id/tv_surveyor"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
         android:textStyle="bold" />
 
     <TextView
@@ -30,6 +37,13 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
         android:text="Create New Survey" />
+
+    <Button
+        android:id="@+id/btn_reconnect_camera"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Reconnect Camera (WiFi/USB)" />
 
     <TextView
         android:id="@+id/tv_empty"

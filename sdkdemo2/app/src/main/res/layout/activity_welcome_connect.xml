@@ -5,10 +5,17 @@
     android:orientation="vertical"
     android:padding="20dp">
 
+    <Button
+        android:id="@+id/btn_back"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Back" />
+
     <TextView
         android:id="@+id/tv_greeting"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
         android:textSize="22sp"
         android:textStyle="bold" />
 
@@ -25,6 +32,20 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
         android:text="Connect via USB" />
+
+    <Button
+        android:id="@+id/btn_disconnect_camera"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="Disconnect Camera" />
+
+    <Button
+        android:id="@+id/btn_continue_surveys"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="Continue to Surveys (without camera)" />
 
     <TextView
         android:id="@+id/tv_status"

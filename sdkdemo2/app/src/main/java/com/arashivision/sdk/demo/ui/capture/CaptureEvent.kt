@@ -59,7 +59,8 @@ interface CaptureEvent : BaseEvent {
         var recordTime: Long = -1,
         var videoTime: Long = -1,
         var captureCount: Int = -1,
-        var errorCode: Int = -1
+        var errorCode: Int = -1,
+        var capturedPaths: Array<String>? = null
     ) : CaptureEvent
 
     enum class LiveStatus {

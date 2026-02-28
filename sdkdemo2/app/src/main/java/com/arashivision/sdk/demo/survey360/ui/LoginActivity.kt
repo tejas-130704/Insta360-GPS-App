@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import com.arashivision.sdk.demo.databinding.ActivitySurveyLoginBinding
+import com.arashivision.sdk.demo.ext.connectivityManager
 import com.arashivision.sdk.demo.survey360.core.SessionManager
 
 class LoginActivity : AppCompatActivity() {
@@ -16,6 +17,8 @@ class LoginActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivitySurveyLoginBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        // Safety reset: ensure app process is not pinned to stale camera network.
+        connectivityManager.bindProcessToNetwork(null)
 
         updateModeUi()
         if (SessionManager.isLoggedIn()) {

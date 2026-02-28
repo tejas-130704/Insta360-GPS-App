@@ -17,6 +17,7 @@ class CreateSurveyActivity : AppCompatActivity() {
         binding = ActivityCreateSurveyBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        binding.btnBack.setOnClickListener { finish() }
         binding.btnSaveSurvey.setOnClickListener { saveSurvey() }
     }
 

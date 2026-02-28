@@ -11,12 +11,10 @@ import com.arashivision.sdk.demo.survey360.core.SessionManager
 import com.arashivision.sdk.demo.survey360.data.RecordingEntity
 import com.arashivision.sdk.demo.survey360.data.Survey360Database
 import com.arashivision.sdk.demo.survey360.network.NetworkModule
+import com.google.gson.Gson
 import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.MultipartBody
-import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -35,6 +33,7 @@ class RecordingManagementActivity : BaseActivity<ActivityRecordingManagementBind
     }
 
     override fun initView() {
+        binding.btnBack.setOnClickListener { finish() }
         binding.rvRecordings.layoutManager = LinearLayoutManager(this)
         binding.rvRecordings.adapter = adapter
         binding.tvNetworkHint.text = if (ConnectivityUtils.isInternetAvailable()) {
@@ -42,6 +41,11 @@ class RecordingManagementActivity : BaseActivity<ActivityRecordingManagementBind
         } else {
             "No internet. Connect via mobile data or switch network before upload."
         }
+        refreshRecordings()
+    }
+
+    override fun onResume() {
+        super.onResume()
         refreshRecordings()
     }
 
@@ -58,9 +62,6 @@ class RecordingManagementActivity : BaseActivity<ActivityRecordingManagementBind
     private fun deleteRecording(recording: RecordingEntity) {
         lifecycleScope.launch {
             Survey360Database.get().recordingDao().deleteById(recording.id)
-            if (!recording.localPath.isNullOrBlank()) {
-                File(recording.localPath).delete()
-            }
             refreshRecordings()
         }
     }
@@ -75,18 +76,29 @@ class RecordingManagementActivity : BaseActivity<ActivityRecordingManagementBind
                 toast("Survey not found")
                 return@launch
             }
-            val filePart = recording.localPath?.let { path ->
-                val file = File(path)
-                if (file.exists()) {
-                    MultipartBody.Part.createFormData(
-                        "file",
-                        file.name,
-                        file.asRequestBody("video/*".toMediaTypeOrNull())
-                    )
-                } else null
-            }
             val capturedAt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
                 .format(Date(recording.capturedAtEpochMs))
+            val gpsPoints = Survey360Database.get().recordingGpsPointDao().getByRecording(recording.id)
+            val gpsTrackJsonBody = Gson().toJson(
+                gpsPoints.map {
+                    mapOf(
+                        "latitude" to it.latitude,
+                        "longitude" to it.longitude,
+                        "capturedAtEpochMs" to it.capturedAtEpochMs
+                    )
+                }
+            ).toRequestBody("text/plain".toMediaTypeOrNull())
+            val cameraFileNameBody = recording.cameraPath
+                ?.substringAfterLast('/')
+                ?.toRequestBody("text/plain".toMediaTypeOrNull())
+            val cameraFilePathBody = recording.cameraPath
+                ?.toRequestBody("text/plain".toMediaTypeOrNull())
+            val gpsLatBody = recording.latitude
+                ?.toString()
+                ?.toRequestBody("text/plain".toMediaTypeOrNull())
+            val gpsLngBody = recording.longitude
+                ?.toString()
+                ?.toRequestBody("text/plain".toMediaTypeOrNull())
             kotlin.runCatching {
                 NetworkModule.api.uploadRecording(
                     token = SessionManager.token().toRequestBody("text/plain".toMediaTypeOrNull()),
@@ -96,7 +108,13 @@ class RecordingManagementActivity : BaseActivity<ActivityRecordingManagementBind
                     pinCode = survey.pinCode.toRequestBody("text/plain".toMediaTypeOrNull()),
                     state = survey.state.toRequestBody("text/plain".toMediaTypeOrNull()),
                     capturedAt = capturedAt.toRequestBody("text/plain".toMediaTypeOrNull()),
-                    file = filePart
+                    recordingLogicalName = recording.fileName.toRequestBody("text/plain".toMediaTypeOrNull()),
+                    cameraFileName = cameraFileNameBody,
+                    cameraFilePath = cameraFilePathBody,
+                    gpsLatitude = gpsLatBody,
+                    gpsLongitude = gpsLngBody,
+                    gpsTrackJson = gpsTrackJsonBody,
+                    file = null
                 )
             }.onSuccess {
                 Survey360Database.get().recordingDao().update(

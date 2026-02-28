@@ -30,9 +30,18 @@ class WelcomeConnectActivity : BaseActivity<ActivityWelcomeConnectBinding, Conne
     }
 
     override fun initListener() {
+        binding.btnBack.setOnClickListener { finish() }
         binding.btnConnectWifi.setOnClickListener { viewModel.connectDeviceByWiFi() }
         binding.btnConnectUsb.setOnClickListener { viewModel.connectDeviceByUsb() }
+        binding.btnDisconnectCamera.setOnClickListener {
+            viewModel.disconnectCamera()
+            binding.tvStatus.text = "Disconnecting camera..."
+        }
+        binding.btnContinueSurveys.setOnClickListener {
+            startActivity(Intent(this, SurveyListActivity::class.java))
+        }
         binding.btnLogout.setOnClickListener {
+            viewModel.disconnectCamera()
             SessionManager.clearSession()
             startActivity(Intent(this, LoginActivity::class.java))
             finish()

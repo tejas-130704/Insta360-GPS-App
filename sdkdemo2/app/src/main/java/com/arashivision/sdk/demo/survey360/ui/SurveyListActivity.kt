@@ -9,6 +9,7 @@ import com.arashivision.sdk.demo.base.BaseActivity
 import com.arashivision.sdk.demo.base.BaseEvent
 import com.arashivision.sdk.demo.databinding.ActivitySurveyListBinding
 import com.arashivision.sdk.demo.ext.instaCameraManager
+import com.arashivision.sdk.demo.survey360.core.CameraReconnectHelper
 import com.arashivision.sdk.demo.survey360.core.GpsUtils
 import com.arashivision.sdk.demo.survey360.data.Survey360Database
 import com.arashivision.sdk.demo.survey360.data.SurveyEntity
@@ -36,8 +37,15 @@ class SurveyListActivity : BaseActivity<ActivitySurveyListBinding, ConnectViewMo
     }
 
     override fun initListener() {
+        binding.btnBack.setOnClickListener { finish() }
         binding.btnCreateSurvey.setOnClickListener {
             createSurveyLauncher.launch(Intent(this, CreateSurveyActivity::class.java))
+        }
+        binding.btnReconnectCamera.setOnClickListener {
+            CameraReconnectHelper.showReconnectDialog(this) { msg ->
+                toast(msg)
+                refreshStatus()
+            }
         }
     }
 

@@ -33,8 +33,14 @@ class RecordingAdapter(
 
     inner class RecordingVH(private val binding: ItemRecordingBinding) : RecyclerView.ViewHolder(binding.root) {
         fun bind(item: RecordingEntity) {
-            binding.tvFileName.text = item.fileName
-            binding.tvCaptureTime.text = dateFormat.format(Date(item.capturedAtEpochMs))
+            val cameraFileName = item.cameraPath?.substringAfterLast('/') ?: "camera_file_unknown"
+            binding.tvFileName.text = "${item.fileName}  (${cameraFileName})"
+            val gpsText = if (item.latitude != null && item.longitude != null) {
+                "GPS: ${item.latitude}, ${item.longitude}"
+            } else {
+                "GPS: unavailable"
+            }
+            binding.tvCaptureTime.text = "${dateFormat.format(Date(item.capturedAtEpochMs))}\n$gpsText"
             binding.tvUploadStatus.text = if (item.uploaded) "Uploaded" else "Pending"
             binding.btnUpload.isEnabled = !item.uploaded
             binding.btnUpload.setOnClickListener { onUploadClicked(item) }

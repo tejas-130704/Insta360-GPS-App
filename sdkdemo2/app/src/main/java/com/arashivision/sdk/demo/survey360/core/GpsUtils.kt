@@ -9,4 +9,19 @@ object GpsUtils {
         val locationManager = InstaApp.instance.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         return locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
     }
+
+    fun getLastKnownLatLng(): Pair<Double, Double>? {
+        val locationManager = InstaApp.instance.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        return kotlin.runCatching {
+            val providers = listOf(
+                LocationManager.GPS_PROVIDER,
+                LocationManager.NETWORK_PROVIDER,
+                LocationManager.PASSIVE_PROVIDER
+            )
+            providers.asSequence()
+                .mapNotNull { provider -> locationManager.getLastKnownLocation(provider) }
+                .maxByOrNull { it.time }
+                ?.let { it.latitude to it.longitude }
+        }.getOrNull()
+    }
 }

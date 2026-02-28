@@ -595,7 +595,8 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
             CaptureEvent.CameraCaptureEvent(
                 captureMode = cameraOfflineData.currentCaptureMode,
                 isSingleClickAction = isSingleClickAction(),
-                CaptureEvent.CaptureStatus.FINISH
+                CaptureEvent.CaptureStatus.FINISH,
+                capturedPaths = paths
             )
         )
         onCaptureFinishEnd()

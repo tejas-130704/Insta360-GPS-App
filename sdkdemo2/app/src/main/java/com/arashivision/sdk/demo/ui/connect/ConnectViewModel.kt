@@ -52,6 +52,7 @@ class ConnectViewModel : BaseViewModel() {
 
     private var isConnectingWiFi = false
     private var isConnectingUsb = false
+    private var systemWifiCallback: ConnectivityManager.NetworkCallback? = null
 
     val isConnected: Boolean
         get() = instaCameraManager.cameraConnectedType == InstaCameraManager.CONNECT_TYPE_BLE ||
@@ -227,6 +228,7 @@ class ConnectViewModel : BaseViewModel() {
                     super.onAvailable(network)
                     logger.d("onAvailable")
                     if (!isResumed) {
+                        unregisterSystemWifiCallback()
                         it.resume(true)
                         isResumed = true
                     }
@@ -236,11 +238,13 @@ class ConnectViewModel : BaseViewModel() {
                     super.onUnavailable()
                     logger.d("onUnavailable")
                     if (!isResumed) {
+                        unregisterSystemWifiCallback()
                         it.resume(false)
                         isResumed = true
                     }
                 }
             }
+            systemWifiCallback = callback
             connectivityManager.requestNetwork(request, callback)
         }
     }
@@ -257,6 +261,19 @@ class ConnectViewModel : BaseViewModel() {
 
     fun disconnectCamera() {
         instaCameraManager.closeCamera()
+        releaseNetworkBinding()
+    }
+
+    private fun releaseNetworkBinding() {
+        unregisterSystemWifiCallback()
+        connectivityManager.bindProcessToNetwork(null)
+    }
+
+    private fun unregisterSystemWifiCallback() {
+        kotlin.runCatching {
+            systemWifiCallback?.let { connectivityManager.unregisterNetworkCallback(it) }
+        }
+        systemWifiCallback = null
     }
 
     @SuppressLint("ImplicitSamInstance")
@@ -284,13 +301,15 @@ class ConnectViewModel : BaseViewModel() {
                     SPUtils.putString(SP_LAST_DEVICE_SERIAL, instaCameraManager.cameraSerial.substring(0.coerceAtLeast(instaCameraManager.cameraSerial.length - 6)))
                     emitEvent(ConnectEvent.ConnectDeviceEvent(EventStatus.SUCCESS, connectType))
                     InstaApp.instance.startService(Intent(InstaApp.instance, ConnectService::class.java))
-                    connectivityManager.bindProcessToNetwork(NetworkManager.mobileNet)
+                    // Return app traffic to Android default routing once camera is connected.
+                    connectivityManager.bindProcessToNetwork(null)
                     isConnectingUsb = false
                     isConnectingWiFi = false
                 } else if (!enabled) {
                     // Wi-Fi或者USB断连
                     emitEvent(ConnectEvent.CameraDisconnectedEvent)
                     InstaApp.instance.stopService(Intent(InstaApp.instance, ConnectService::class.java))
+                    releaseNetworkBinding()
                 }
             }
         }
@@ -313,6 +332,7 @@ class ConnectViewModel : BaseViewModel() {
     override fun onCleared() {
         instaCameraManager.unregisterCameraChangedCallback(this)
         instaCameraManager.setScanBleListener(null)
+        releaseNetworkBinding()
         super.onCleared()
     }
 }

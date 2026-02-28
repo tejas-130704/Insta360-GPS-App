@@ -24,6 +24,12 @@ interface SurveyApiService {
         @Part("pinCode") pinCode: RequestBody,
         @Part("state") state: RequestBody,
         @Part("capturedAt") capturedAt: RequestBody,
+        @Part("recordingLogicalName") recordingLogicalName: RequestBody?,
+        @Part("cameraFileName") cameraFileName: RequestBody?,
+        @Part("cameraFilePath") cameraFilePath: RequestBody?,
+        @Part("gpsLatitude") gpsLatitude: RequestBody?,
+        @Part("gpsLongitude") gpsLongitude: RequestBody?,
+        @Part("gpsTrackJson") gpsTrackJson: RequestBody?,
         @Part file: MultipartBody.Part?
     ): UploadResponse
 }

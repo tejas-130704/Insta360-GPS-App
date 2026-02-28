@@ -73,9 +73,9 @@ object NetworkManager {
                 logger.d("onLost ==>" + network.networkHandle)
                 connManager.getNetworkCapabilities(network)?.also {
                     if (it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
-                        mobileNet = null
-                    } else if (it.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
                         wifiNet = null
+                    } else if (it.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
+                        mobileNet = null
                     }
                 }
             }

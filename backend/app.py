@@ -1,4 +1,5 @@
 import hashlib
+import json
 from datetime import datetime, timedelta, UTC
 from pathlib import Path
 from typing import Optional
@@ -10,7 +11,7 @@ from fastapi.responses import JSONResponse
 from jose import JWTError, jwt
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, EmailStr
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, create_engine, text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, create_engine, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
 
@@ -71,10 +72,63 @@ class Recording(Base):
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     remote_path: Mapped[str] = mapped_column(String(500))
     has_file: Mapped[bool] = mapped_column(Boolean, default=False)
+    recording_logical_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    camera_file_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    camera_file_path: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
+    gps_latitude: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    gps_longitude: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    gps_track_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     user: Mapped[User] = relationship(back_populates="recordings")
 
 
+class RecordingGpsPoint(Base):
+    __tablename__ = "recording_gps_points"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    recording_id: Mapped[int] = mapped_column(ForeignKey("recordings.id"))
+    latitude: Mapped[float] = mapped_column(Float)
+    longitude: Mapped[float] = mapped_column(Float)
+    captured_at_epoch_ms: Mapped[int] = mapped_column(Integer)
+
+
 Base.metadata.create_all(bind=engine)
+
+
+def ensure_runtime_schema():
+    with engine.begin() as conn:
+        cols = [row[1] for row in conn.execute(text("PRAGMA table_info(recordings)")).fetchall()]
+        alter_statements = []
+        if "recording_logical_name" not in cols:
+            alter_statements.append("ALTER TABLE recordings ADD COLUMN recording_logical_name VARCHAR(255)")
+        if "camera_file_name" not in cols:
+            alter_statements.append("ALTER TABLE recordings ADD COLUMN camera_file_name VARCHAR(255)")
+        if "camera_file_path" not in cols:
+            alter_statements.append("ALTER TABLE recordings ADD COLUMN camera_file_path VARCHAR(1024)")
+        if "gps_latitude" not in cols:
+            alter_statements.append("ALTER TABLE recordings ADD COLUMN gps_latitude FLOAT")
+        if "gps_longitude" not in cols:
+            alter_statements.append("ALTER TABLE recordings ADD COLUMN gps_longitude FLOAT")
+        if "gps_track_json" not in cols:
+            alter_statements.append("ALTER TABLE recordings ADD COLUMN gps_track_json TEXT")
+        for stmt in alter_statements:
+            conn.execute(text(stmt))
+
+        conn.execute(
+            text(
+                """
+                CREATE TABLE IF NOT EXISTS recording_gps_points (
+                    id INTEGER PRIMARY KEY,
+                    recording_id INTEGER NOT NULL,
+                    latitude FLOAT NOT NULL,
+                    longitude FLOAT NOT NULL,
+                    captured_at_epoch_ms INTEGER NOT NULL,
+                    FOREIGN KEY(recording_id) REFERENCES recordings (id)
+                )
+                """
+            )
+        )
+
+
+ensure_runtime_schema()
 
 
 class AuthRequest(BaseModel):
@@ -120,6 +174,15 @@ def get_user_from_token(token: str, db: Session) -> User:
     if user is None:
         raise HTTPException(status_code=401, detail="User not found")
     return user
+
+
+def parse_optional_float(value: Optional[str]) -> Optional[float]:
+    if value is None or value == "":
+        return None
+    try:
+        return float(value)
+    except ValueError:
+        return None
 
 
 app = FastAPI(title="Survey 360 API")
@@ -188,6 +251,12 @@ async def upload_recording(
     pinCode: str = Form(...),
     state: str = Form(...),
     capturedAt: str = Form(...),
+    recordingLogicalName: Optional[str] = Form(default=None),
+    cameraFileName: Optional[str] = Form(default=None),
+    cameraFilePath: Optional[str] = Form(default=None),
+    gpsLatitude: Optional[str] = Form(default=None),
+    gpsLongitude: Optional[str] = Form(default=None),
+    gpsTrackJson: Optional[str] = Form(default=None),
     file: Optional[UploadFile] = File(default=None),
     db: Session = Depends(db_session),
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(auth_scheme),
@@ -217,7 +286,21 @@ async def upload_recording(
         has_file = True
     else:
         file_saved_path = file_saved_path.with_suffix(".metadata")
-        file_saved_path.write_text("No binary file attached; metadata-only upload.")
+        file_saved_path.write_text(
+            json.dumps(
+                {
+                    "message": "No binary file attached; metadata-only upload.",
+                    "recordingLogicalName": recordingLogicalName,
+                    "cameraFileName": cameraFileName,
+                    "cameraFilePath": cameraFilePath,
+                    "gpsLatitude": gpsLatitude,
+                    "gpsLongitude": gpsLongitude,
+                    "gpsTrackJson": gpsTrackJson,
+                },
+                ensure_ascii=True,
+                indent=2,
+            )
+        )
 
     recording = Recording(
         user_id=user.id,
@@ -230,10 +313,41 @@ async def upload_recording(
         uploaded_at=uploaded_at,
         remote_path=str(file_saved_path.relative_to(STORAGE_DIR)),
         has_file=has_file,
+        recording_logical_name=recordingLogicalName,
+        camera_file_name=cameraFileName,
+        camera_file_path=cameraFilePath,
+        gps_latitude=parse_optional_float(gpsLatitude),
+        gps_longitude=parse_optional_float(gpsLongitude),
+        gps_track_json=gpsTrackJson,
     )
     db.add(recording)
     db.commit()
     db.refresh(recording)
+
+    if gpsTrackJson:
+        try:
+            points = json.loads(gpsTrackJson)
+            if isinstance(points, list):
+                for p in points:
+                    if not isinstance(p, dict):
+                        continue
+                    lat = p.get("latitude")
+                    lng = p.get("longitude")
+                    ts = p.get("capturedAtEpochMs")
+                    if lat is None or lng is None or ts is None:
+                        continue
+                    db.add(
+                        RecordingGpsPoint(
+                            recording_id=recording.id,
+                            latitude=float(lat),
+                            longitude=float(lng),
+                            captured_at_epoch_ms=int(ts),
+                        )
+                    )
+                db.commit()
+        except Exception:
+            # Keep upload successful even if gps track parsing fails.
+            pass
 
     return UploadResponse(
         recordingId=recording.id,

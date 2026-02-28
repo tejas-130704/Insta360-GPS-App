@@ -5,10 +5,15 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.arashivision.sdk.demo.InstaApp
 
-@Database(entities = [SurveyEntity::class, RecordingEntity::class], version = 1, exportSchema = false)
+@Database(
+    entities = [SurveyEntity::class, RecordingEntity::class, RecordingGpsPointEntity::class],
+    version = 3,
+    exportSchema = false
+)
 abstract class Survey360Database : RoomDatabase() {
     abstract fun surveyDao(): SurveyDao
     abstract fun recordingDao(): RecordingDao
+    abstract fun recordingGpsPointDao(): RecordingGpsPointDao
 
     companion object {
         @Volatile
@@ -20,7 +25,10 @@ abstract class Survey360Database : RoomDatabase() {
                     InstaApp.instance,
                     Survey360Database::class.java,
                     "survey360.db"
-                ).build().also { instance = it }
+                )
+                    .fallbackToDestructiveMigration()
+                    .build()
+                    .also { instance = it }
             }
         }
     }
