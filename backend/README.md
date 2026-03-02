@@ -31,6 +31,8 @@ Postgres example (Cloud SQL Unix socket):
 postgresql+psycopg://USER:PASSWORD@/DB_NAME?host=/cloudsql/PROJECT:REGION:INSTANCE
 ```
 
+**Note:** If the password contains special URL characters (`@`, `#`, `/`, etc.), they must be percent-encoded (e.g. `@` → `%40`, `#` → `%23`).
+
 ## Deploy to GCP (Cloud Run + Cloud SQL)
 
 From repo root:

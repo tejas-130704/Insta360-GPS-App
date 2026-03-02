@@ -1,0 +1,130 @@
+package com.survey.s2p.survey360.ui
+
+import android.os.Bundle
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.survey.s2p.base.BaseActivity
+import com.survey.s2p.base.BaseEvent
+import com.survey.s2p.databinding.ActivityRecordingManagementBinding
+import com.survey.s2p.survey360.core.ConnectivityUtils
+import com.survey.s2p.survey360.core.SessionManager
+import com.survey.s2p.survey360.data.RecordingEntity
+import com.survey.s2p.survey360.data.Survey360Database
+import com.survey.s2p.survey360.network.NetworkModule
+import com.google.gson.Gson
+import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class RecordingManagementActivity : BaseActivity<ActivityRecordingManagementBinding, com.survey.s2p.base.BaseViewModel>() {
+    private var surveyId: Long = -1
+    private val adapter = RecordingAdapter(
+        onUploadClicked = { uploadRecording(it) },
+        onDeleteClicked = { deleteRecording(it) }
+    )
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        surveyId = intent.getLongExtra(SurveyListActivity.EXTRA_SURVEY_ID, -1)
+        if (surveyId < 0) finish()
+    }
+
+    override fun initView() {
+        binding.btnBack.setOnClickListener { finish() }
+        binding.rvRecordings.layoutManager = LinearLayoutManager(this)
+        binding.rvRecordings.adapter = adapter
+        binding.tvNetworkHint.text = if (ConnectivityUtils.isInternetAvailable()) {
+            "Internet available"
+        } else {
+            "No internet. Connect via mobile data or switch network before upload."
+        }
+        refreshRecordings()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshRecordings()
+    }
+
+    override fun onEvent(event: BaseEvent) = Unit
+
+    private fun refreshRecordings() {
+        lifecycleScope.launch {
+            val list = Survey360Database.get().recordingDao().getBySurvey(surveyId)
+            adapter.submit(list)
+            binding.tvEmpty.visibility = if (list.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+        }
+    }
+
+    private fun deleteRecording(recording: RecordingEntity) {
+        lifecycleScope.launch {
+            Survey360Database.get().recordingDao().deleteById(recording.id)
+            refreshRecordings()
+        }
+    }
+
+    private fun uploadRecording(recording: RecordingEntity) {
+        lifecycleScope.launch {
+            if (!ConnectivityUtils.isInternetAvailable()) {
+                toast("No internet available for upload")
+                return@launch
+            }
+            val survey = Survey360Database.get().surveyDao().getById(surveyId) ?: run {
+                toast("Survey not found")
+                return@launch
+            }
+            val capturedAt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+                .format(Date(recording.capturedAtEpochMs))
+            val gpsPoints = Survey360Database.get().recordingGpsPointDao().getByRecording(recording.id)
+            val gpsTrackJsonBody = Gson().toJson(
+                gpsPoints.map {
+                    mapOf(
+                        "latitude" to it.latitude,
+                        "longitude" to it.longitude,
+                        "capturedAtEpochMs" to it.capturedAtEpochMs
+                    )
+                }
+            ).toRequestBody("text/plain".toMediaTypeOrNull())
+            val cameraFileNameBody = recording.cameraPath
+                ?.substringAfterLast('/')
+                ?.toRequestBody("text/plain".toMediaTypeOrNull())
+            val cameraFilePathBody = recording.cameraPath
+                ?.toRequestBody("text/plain".toMediaTypeOrNull())
+            val gpsLatBody = recording.latitude
+                ?.toString()
+                ?.toRequestBody("text/plain".toMediaTypeOrNull())
+            val gpsLngBody = recording.longitude
+                ?.toString()
+                ?.toRequestBody("text/plain".toMediaTypeOrNull())
+            kotlin.runCatching {
+                NetworkModule.api.uploadRecording(
+                    token = SessionManager.token().toRequestBody("text/plain".toMediaTypeOrNull()),
+                    surveyorName = survey.surveyorName.toRequestBody("text/plain".toMediaTypeOrNull()),
+                    areaName = survey.areaName.toRequestBody("text/plain".toMediaTypeOrNull()),
+                    district = survey.district.toRequestBody("text/plain".toMediaTypeOrNull()),
+                    pinCode = survey.pinCode.toRequestBody("text/plain".toMediaTypeOrNull()),
+                    state = survey.state.toRequestBody("text/plain".toMediaTypeOrNull()),
+                    capturedAt = capturedAt.toRequestBody("text/plain".toMediaTypeOrNull()),
+                    recordingLogicalName = recording.fileName.toRequestBody("text/plain".toMediaTypeOrNull()),
+                    cameraFileName = cameraFileNameBody,
+                    cameraFilePath = cameraFilePathBody,
+                    gpsLatitude = gpsLatBody,
+                    gpsLongitude = gpsLngBody,
+                    gpsTrackJson = gpsTrackJsonBody,
+                    file = null
+                )
+            }.onSuccess {
+                Survey360Database.get().recordingDao().update(
+                    recording.copy(uploaded = true, remotePath = it.remotePath)
+                )
+                toast("Uploaded ${recording.fileName}")
+                refreshRecordings()
+            }.onFailure {
+                toast("Upload failed: ${it.message}")
+            }
+        }
+    }
+}

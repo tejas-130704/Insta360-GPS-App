@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Insta360 SDK</string>
+    <string name="app_name">Survey 360</string>
 
 
     <string name="pref_stab_cache_frame_num">pref_stab_cache_frame_num</string>

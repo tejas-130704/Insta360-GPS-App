@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Insta360 SDK</string>
+    <string name="app_name">Survey 360</string>
 
 
     <string name="pref_stab_cache_frame_num">pref_stab_cache_frame_num</string>
@@ -367,4 +367,5 @@
     <string name="wifi_setting_close_wifi_successful">Close Camera Wi-Fi successful</string>
     <string name="wifi_setting_close_wifi_failed">Close Camera Wi-Fi failed</string>
     <string name="survey360_greeting">Welcome, %1$s</string>
+    <string name="powered_by_footer">Powered by S2P Robotics</string>
 </resources>

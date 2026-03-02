@@ -168,7 +168,7 @@
         app:layout_constraintStart_toEndOf="@+id/tv_hdr_stitch"
         tools:visibility="visible" />
 
-    <com.arashivision.sdk.demo.view.picker.PickerView
+    <com.survey.s2p.view.picker.PickerView
         android:id="@+id/pick_player_setting"
         android:layout_width="0dp"
         android:layout_height="0dp"
@@ -179,7 +179,7 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <com.arashivision.sdk.demo.view.picker.PickerView
+    <com.survey.s2p.view.picker.PickerView
         android:id="@+id/pick_export_setting"
         android:layout_width="0dp"
         android:layout_height="0dp"

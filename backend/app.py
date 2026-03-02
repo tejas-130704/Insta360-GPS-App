@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, UTC
 from pathlib import Path
 from typing import Optional
@@ -100,12 +101,29 @@ class RecordingGpsPoint(Base):
     captured_at_epoch_ms: Mapped[int] = mapped_column(Integer)
 
 
-Base.metadata.create_all(bind=engine)
+_db_ready = False
 
 
-def ensure_runtime_schema():
+def _init_db():
+    import logging
+    import time
+
+    global _db_ready
+    for attempt in range(5):
+        try:
+            Base.metadata.create_all(bind=engine)
+            _ensure_runtime_schema()
+            _db_ready = True
+            return
+        except Exception as exc:
+            logging.warning("DB init attempt %d/5 failed: %s", attempt + 1, exc)
+            if attempt < 4:
+                time.sleep(2 ** attempt)
+    logging.error("DB init failed after 5 attempts; starting in degraded mode")
+
+
+def _ensure_runtime_schema():
     if not is_sqlite:
-        # For non-sqlite environments (e.g., Cloud SQL Postgres), SQLAlchemy models create tables.
         return
     with engine.begin() as conn:
         cols = [row[1] for row in conn.execute(text("PRAGMA table_info(recordings)")).fetchall()]
@@ -139,9 +157,6 @@ def ensure_runtime_schema():
                 """
             )
         )
-
-
-ensure_runtime_schema()
 
 
 class AuthRequest(BaseModel):
@@ -198,7 +213,13 @@ def parse_optional_float(value: Optional[str]) -> Optional[float]:
         return None
 
 
-app = FastAPI(title="Survey 360 API")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    _init_db()
+    yield
+
+
+app = FastAPI(title="Survey 360 API", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in CORS_ORIGINS.split(",")] if CORS_ORIGINS != "*" else ["*"],
@@ -228,9 +249,10 @@ def health_check(db: Session = Depends(db_session)):
     except Exception:
         db_ok = False
     return {
-        "status": "ok" if db_ok else "degraded",
+        "status": "ok" if (db_ok and _db_ready) else "degraded",
         "service": "survey360-backend",
         "database": "ok" if db_ok else "unreachable",
+        "schema_initialized": _db_ready,
     }
 
 

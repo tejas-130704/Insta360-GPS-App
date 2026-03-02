@@ -17,7 +17,7 @@
         tools:background="#777777" />
 
 
-    <com.arashivision.sdk.demo.view.ByteBufferArgbGLSurfaceView
+    <com.survey.s2p.view.ByteBufferArgbGLSurfaceView
         android:id="@+id/surface_view"
         android:layout_width="0dp"
         android:layout_height="0dp"
@@ -63,7 +63,7 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <com.arashivision.sdk.demo.view.discretescrollview.DiscreteScrollView
+    <com.survey.s2p.view.discretescrollview.DiscreteScrollView
         android:id="@+id/sv_capture_mode"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
@@ -75,7 +75,7 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
 
-    <com.arashivision.sdk.demo.view.CaptureShutterButton
+    <com.survey.s2p.view.CaptureShutterButton
         android:id="@+id/btn_capture"
         android:layout_width="64dp"
         android:layout_height="64dp"
@@ -144,7 +144,7 @@
         tools:text="10:00:36" />
 
 
-    <com.arashivision.sdk.demo.view.picker.PickerView
+    <com.survey.s2p.view.picker.PickerView
         android:id="@+id/pick_capture_setting"
         android:layout_width="0dp"
         android:layout_height="0dp"

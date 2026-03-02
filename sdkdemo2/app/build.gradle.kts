@@ -5,13 +5,13 @@ plugins {
 }
 
 android {
-    namespace = "com.arashivision.sdk.demo"
+    namespace = "com.survey.s2p"
     compileSdk = 35
     val debugApiBaseUrl = (project.findProperty("SURVEY_API_BASE_URL_DEBUG") as String?) ?: "http://192.168.1.55:8000/"
     val releaseApiBaseUrl = (project.findProperty("SURVEY_API_BASE_URL_RELEASE") as String?) ?: "https://replace-with-cloud-run-url/"
 
     defaultConfig {
-        applicationId = "com.arashivision.sdk.demo"
+        applicationId = "com.survey.s2p"
         minSdk = 29
         targetSdk = 35
         versionCode = 58
@@ -39,7 +39,7 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file("app/sdk.jks")
+            storeFile = file("sdk.jks")
             storePassword = "insta360"
             keyAlias = "insta360"
             keyPassword = "insta360"
