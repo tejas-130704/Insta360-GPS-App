@@ -26,6 +26,7 @@ import com.arashivision.sdkmedia.player.capture.InstaCapturePlayerView
 import com.elvishew.xlog.Logger
 import com.elvishew.xlog.XLog
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.Objects
@@ -38,6 +39,12 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
     private var openPreviewStreamListener: ((Boolean) -> Unit)? = null
     private var isFetchingOptions: Boolean = false
     private var isStreamOpened: Boolean = false
+    private var isRecoveringPreview: Boolean = false
+    private var appRecordingActive: Boolean = false
+    private var pendingStopSyncAfterReconnect: Boolean = false
+    private var lastRestartEmitAtMs: Long = 0L
+    private var watchdogStarted: Boolean = false
+    private var lastAutoRecoverAtMs: Long = 0L
 
     lateinit var cameraOfflineData: CameraOfflineData
         private set
@@ -195,6 +202,7 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
 
             instaCameraManager.setPreviewStatusChangedListener(this@CaptureViewModel)
             instaCameraManager.setCaptureStatusListener(this@CaptureViewModel)
+            startConnectionWatchdog()
 
             // 开启预览流
             emitEvent(CaptureEvent.InitCaptureEvent(EventStatus.PROGRESS, CaptureEvent.InitStep.OPEN_PREVIEW_STREAM))
@@ -363,6 +371,19 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
         }
     }
 
+    fun hasPendingStopSync(): Boolean = pendingStopSyncAfterReconnect
+
+    fun queueStopOnReconnect() {
+        pendingStopSyncAfterReconnect = true
+    }
+
+    fun forceStopCurrentRecordingFromUi() {
+        pendingStopSyncAfterReconnect = true
+        viewModelScope.launch {
+            stopCurrentCaptureBestEffort()
+        }
+    }
+
     private fun startRecord(captureMode: CaptureMode) {
         if (isSingleClickAction()) return
         if (!InstaCameraManager.getInstance().isSdCardEnabled) {
@@ -449,7 +470,7 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
             openPreviewStreamListener = { success ->
                 logger.d("openPreviewStream result : $success")
                 instaCameraManager.setStreamEncode()
-                if (success) emitEvent(CaptureEvent.RestartPlayerViewEvent)
+                if (success && isReopen) emitRestartPlayerEvent()
                 it.resume(success)
                 openPreviewStreamListener = null
             }
@@ -523,10 +544,45 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
         instaCameraManager.setPreviewStatusChangedListener(null)
     }
 
+    fun recoverPreviewAfterReconnect() {
+        if (!::cameraOfflineData.isInitialized || isRecoveringPreview) return
+        viewModelScope.launch {
+            isRecoveringPreview = true
+            try {
+                if (pendingStopSyncAfterReconnect || (instaCameraManager.isCameraWorking && !appRecordingActive)) {
+                    stopCurrentCaptureBestEffort()
+                }
+                val previewOpened = instaCameraManager.previewStatus == InstaCameraManager.PREVIEW_STATUS_OPENED
+                if (previewOpened) {
+                    emitRestartPlayerEvent(force = true)
+                } else {
+                    val isLiveMode = cameraOfflineData.currentCaptureMode.isLiveMode
+                    openPreviewStream(isReopen = false, isLive = isLiveMode, isRecord = false)
+                }
+                updateSDRemaining()
+            } finally {
+                isRecoveringPreview = false
+            }
+        }
+    }
+
 
     override fun onCameraStatusChanged(enabled: Boolean, connectType: Int) {
-        if (connectType == InstaCameraManager.CONNECT_TYPE_WIFI && !enabled) {
+        super.onCameraStatusChanged(enabled, connectType)
+        val isPrimaryConnect = connectType == InstaCameraManager.CONNECT_TYPE_WIFI ||
+                connectType == InstaCameraManager.CONNECT_TYPE_USB
+        if (!isPrimaryConnect) return
+        if (!enabled && connectType == InstaCameraManager.CONNECT_TYPE_WIFI) {
+            if (appRecordingActive || instaCameraManager.isCameraWorking) {
+                pendingStopSyncAfterReconnect = true
+                emitEvent(CaptureEvent.RecordingInterruptedEvent("Camera disconnected while recording. Attempting to stop capture..."))
+                viewModelScope.launch { stopCurrentCaptureBestEffort() }
+            }
             emitEvent(CameraWiFiDisconnectEvent)
+            return
+        }
+        if (enabled && (pendingStopSyncAfterReconnect || (instaCameraManager.isCameraWorking && !appRecordingActive))) {
+            viewModelScope.launch { stopCurrentCaptureBestEffort() }
         }
     }
 
@@ -537,6 +593,9 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
     override fun onOpened() {
         logger.d("onOpened")
         isStreamOpened = true
+        if (!instaCameraManager.isCameraWorking) {
+            emitRestartPlayerEvent(force = true)
+        }
         openPreviewStreamListener?.invoke(true)
     }
 
@@ -571,6 +630,7 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
     }
 
     override fun onCaptureWorking() {
+        appRecordingActive = true
         emitEvent(
             CaptureEvent.CameraCaptureEvent(
                 captureMode = cameraOfflineData.currentCaptureMode,
@@ -591,6 +651,8 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
     }
 
     override fun onCaptureFinish(paths: Array<String>?) {
+        appRecordingActive = false
+        pendingStopSyncAfterReconnect = false
         emitEvent(
             CaptureEvent.CameraCaptureEvent(
                 captureMode = cameraOfflineData.currentCaptureMode,
@@ -631,6 +693,7 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
     }
 
     override fun onCaptureError(i: Int) {
+        appRecordingActive = false
         emitEvent(CaptureEvent.CameraCaptureEvent(captureMode = cameraOfflineData.currentCaptureMode, isSingleClickAction = isSingleClickAction(), errorCode = i))
     }
 
@@ -686,7 +749,7 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
         // 预览编码格式改变则重启解码器和播放器
         if (isStreamOpened && instaCameraManager.isH265StreamEncode != (instaCameraManager.videoEncodeType == InstaCameraManager.ENCODE_265)) {
             instaCameraManager.setStreamEncode()
-            emitEvent(CaptureEvent.RestartPlayerViewEvent)
+            emitRestartPlayerEvent()
             return
         }
 
@@ -695,7 +758,7 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
             if (isPreviewFileTypeChange(playerView)) {
                 viewModelScope.launch {
                     fetchCameraOptions()
-                    emitEvent(CaptureEvent.RestartPlayerViewEvent)
+                    emitRestartPlayerEvent()
                 }
                 return
             }
@@ -768,5 +831,56 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
         return captureMode != CaptureMode.TIME_SHIFT
                 && captureMode != CaptureMode.TIMELAPSE
                 && instaCameraManager.supportConfig?.supportNewCaptureControlFlow() == true
+    }
+
+    private fun startConnectionWatchdog() {
+        if (watchdogStarted) return
+        watchdogStarted = true
+        viewModelScope.launch {
+            while (isActive) {
+                delay(1800)
+                if (!::cameraOfflineData.isInitialized) continue
+                val isPrimaryConnected = instaCameraManager.cameraConnectedType == InstaCameraManager.CONNECT_TYPE_WIFI ||
+                        instaCameraManager.cameraConnectedType == InstaCameraManager.CONNECT_TYPE_USB
+                if (appRecordingActive && !isPrimaryConnected && !pendingStopSyncAfterReconnect) {
+                    pendingStopSyncAfterReconnect = true
+                    emitEvent(CaptureEvent.RecordingInterruptedEvent("Camera disconnected while recording. Reconnect to stop capture safely."))
+                }
+                if (pendingStopSyncAfterReconnect && isPrimaryConnected) {
+                    stopCurrentCaptureBestEffort()
+                }
+                val now = System.currentTimeMillis()
+                val previewOpened = instaCameraManager.previewStatus == InstaCameraManager.PREVIEW_STATUS_OPENED
+                if (isPrimaryConnected && !instaCameraManager.isCameraWorking && !previewOpened && !isRecoveringPreview && now - lastAutoRecoverAtMs > 4000) {
+                    lastAutoRecoverAtMs = now
+                    recoverPreviewAfterReconnect()
+                }
+            }
+        }
+    }
+
+    private suspend fun stopCurrentCaptureBestEffort() {
+        if (!::cameraOfflineData.isInitialized) return
+        val mode = cameraOfflineData.currentCaptureMode
+        if (mode.isLiveMode) {
+            stopLive()
+        } else if (!isSingleClickAction(mode)) {
+            stopRecord(mode)
+        }
+        // Give SDK time to dispatch callbacks before we attempt preview recovery.
+        delay(300)
+        if (!instaCameraManager.isCameraWorking) {
+            appRecordingActive = false
+            pendingStopSyncAfterReconnect = false
+        }
+    }
+
+    private fun emitRestartPlayerEvent(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (now - lastRestartEmitAtMs < 800) return
+        if (!force && instaCameraManager.isCameraWorking) return
+        if (!force && now - lastRestartEmitAtMs < 2200) return
+        lastRestartEmitAtMs = now
+        emitEvent(CaptureEvent.RestartPlayerViewEvent)
     }
 }

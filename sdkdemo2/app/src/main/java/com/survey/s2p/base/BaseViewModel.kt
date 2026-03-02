@@ -16,6 +16,7 @@ open class BaseViewModel : ViewModel(), ICameraChangedCallback {
 
     private val _event = MutableSharedFlow<BaseEvent>()
     val event: SharedFlow<BaseEvent> = _event.asSharedFlow()
+    private var lastSdCardEnabled: Boolean? = null
 
     init {
         instaCameraManager.registerCameraChangedCallback(this)
@@ -34,7 +35,9 @@ open class BaseViewModel : ViewModel(), ICameraChangedCallback {
     }
 
     override fun onCameraSDCardStateChanged(enabled: Boolean) {
-        emitEvent(BaseEvent.CameraSDCardStateChangedEvent(enabled));
+        if (lastSdCardEnabled == enabled) return
+        lastSdCardEnabled = enabled
+        emitEvent(BaseEvent.CameraSDCardStateChangedEvent(enabled))
     }
 
     override fun onCameraBatteryLow() {

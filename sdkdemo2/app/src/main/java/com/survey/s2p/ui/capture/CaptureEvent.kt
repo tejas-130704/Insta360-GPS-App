@@ -10,6 +10,7 @@ import com.arashivision.sdkcamera.camera.model.CaptureMode
 interface CaptureEvent : BaseEvent {
 
     object CameraWiFiDisconnectEvent : CaptureEvent
+    data class RecordingInterruptedEvent(val message: String) : CaptureEvent
 
     enum class InitStep {
         CHECK_SENSOR,

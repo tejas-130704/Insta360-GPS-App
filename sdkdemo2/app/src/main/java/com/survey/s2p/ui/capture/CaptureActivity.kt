@@ -25,6 +25,7 @@ import com.survey.s2p.view.discretescrollview.DSVOrientation
 import com.survey.s2p.view.discretescrollview.FadingEdgeDecoration
 import com.survey.s2p.view.discretescrollview.transform.ScaleTransformer
 import com.survey.s2p.view.picker.PickData
+import com.arashivision.sdkcamera.camera.InstaCameraManager
 import com.arashivision.sdkcamera.camera.model.CaptureMode
 import com.arashivision.sdkcamera.camera.model.CaptureSetting
 import com.arashivision.sdkmedia.player.listener.PlayerViewListener
@@ -36,6 +37,8 @@ class CaptureActivity : BaseActivity<ActivityCaptureBinding, CaptureViewModel>()
     private val logger: Logger = XLog.tag(CaptureActivity::class.java.simpleName).build()
 
     private var captureModeAdapter: CaptureModeAdapter? = null
+    private var lastReplayTimeMs = 0L
+    private var wasPrimaryConnected = false
 
     override fun onStop() {
         super.onStop()
@@ -136,7 +139,27 @@ class CaptureActivity : BaseActivity<ActivityCaptureBinding, CaptureViewModel>()
         super.onEvent(event)
         when (event) {
             // Wi-Fi断连事件
-            is CaptureEvent.CameraWiFiDisconnectEvent -> finish()
+            is CaptureEvent.CameraWiFiDisconnectEvent -> {
+                showLoading("Camera disconnected. Reconnecting preview...")
+            }
+            is CaptureEvent.RecordingInterruptedEvent -> {
+                toast(event.message)
+            }
+
+            is BaseEvent.CameraStatusChangedEvent -> {
+                val isPrimaryConnect = event.connectType == InstaCameraManager.CONNECT_TYPE_WIFI ||
+                        event.connectType == InstaCameraManager.CONNECT_TYPE_USB
+                if (!isPrimaryConnect) return
+                if (event.enable) {
+                    hideLoading()
+                    if (!wasPrimaryConnected) {
+                        viewModel.recoverPreviewAfterReconnect()
+                    }
+                } else {
+                    showLoading("Camera disconnected. Reconnecting preview...")
+                }
+                wasPrimaryConnected = event.enable
+            }
 
             // 拍摄页面初始化
             is CaptureEvent.InitCaptureEvent -> {
@@ -281,8 +304,7 @@ class CaptureActivity : BaseActivity<ActivityCaptureBinding, CaptureViewModel>()
 
             // 预览流关闭事件
             CaptureEvent.CameraPreviewStreamClosed -> {
-                // Preview Stopped
-                binding.capturePlayerView.destroy()
+                // Stream can idle briefly during reconnect/restart; keep the view alive for fast resume.
                 binding.capturePlayerView.keepScreenOn = false
             }
 
@@ -318,8 +340,14 @@ class CaptureActivity : BaseActivity<ActivityCaptureBinding, CaptureViewModel>()
 
     private fun replay() {
         if (isFinishing || isDestroyed || !viewModel.supportPreview()) return
+        val now = System.currentTimeMillis()
+        if (now - lastReplayTimeMs < 1200) return
+        lastReplayTimeMs = now
         showLoading(R.string.capture_reopen_capture_player_view)
-        binding.capturePlayerView.prepare(viewModel.getCaptureParams())
+        binding.capturePlayerView.prepare(viewModel.getCaptureParams().apply {
+            width = binding.capturePlayerView.width
+            height = binding.capturePlayerView.height
+        })
         binding.capturePlayerView.play()
     }
 
