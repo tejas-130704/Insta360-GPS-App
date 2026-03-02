@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from jose import JWTError, jwt
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, EmailStr
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, create_engine, text
+from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, create_engine, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
 
@@ -98,7 +98,7 @@ class RecordingGpsPoint(Base):
     recording_id: Mapped[int] = mapped_column(ForeignKey("recordings.id"))
     latitude: Mapped[float] = mapped_column(Float)
     longitude: Mapped[float] = mapped_column(Float)
-    captured_at_epoch_ms: Mapped[int] = mapped_column(Integer)
+    captured_at_epoch_ms: Mapped[int] = mapped_column(BigInteger)
 
 
 _db_ready = False
@@ -123,9 +123,32 @@ def _init_db():
 
 
 def _ensure_runtime_schema():
-    if not is_sqlite:
-        return
     with engine.begin() as conn:
+        if not is_sqlite:
+            # Postgres runtime migration for existing deployments
+            conn.execute(
+                text(
+                    """
+                    CREATE TABLE IF NOT EXISTS recording_gps_points (
+                        id SERIAL PRIMARY KEY,
+                        recording_id INTEGER NOT NULL REFERENCES recordings(id),
+                        latitude DOUBLE PRECISION NOT NULL,
+                        longitude DOUBLE PRECISION NOT NULL,
+                        captured_at_epoch_ms BIGINT NOT NULL
+                    )
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    ALTER TABLE recording_gps_points
+                    ALTER COLUMN captured_at_epoch_ms TYPE BIGINT
+                    """
+                )
+            )
+            return
+
         cols = [row[1] for row in conn.execute(text("PRAGMA table_info(recordings)")).fetchall()]
         alter_statements = []
         if "recording_logical_name" not in cols:
@@ -151,7 +174,7 @@ def _ensure_runtime_schema():
                     recording_id INTEGER NOT NULL,
                     latitude FLOAT NOT NULL,
                     longitude FLOAT NOT NULL,
-                    captured_at_epoch_ms INTEGER NOT NULL,
+                    captured_at_epoch_ms BIGINT NOT NULL,
                     FOREIGN KEY(recording_id) REFERENCES recordings (id)
                 )
                 """
@@ -397,7 +420,7 @@ async def upload_recording(
                 db.commit()
         except Exception:
             # Keep upload successful even if gps track parsing fails.
-            pass
+            db.rollback()
 
     return UploadResponse(
         recordingId=recording.id,
