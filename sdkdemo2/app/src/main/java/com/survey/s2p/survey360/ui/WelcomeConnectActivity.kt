@@ -13,6 +13,7 @@ import com.survey.s2p.survey360.core.ConnectivityUtils
 import com.survey.s2p.survey360.core.SessionManager
 import com.survey.s2p.ui.connect.ConnectEvent
 import com.survey.s2p.ui.connect.ConnectViewModel
+import androidx.lifecycle.Lifecycle
 import com.arashivision.sdkcamera.camera.InstaCameraManager
 import com.hjq.permissions.Permission
 import com.hjq.permissions.XXPermissions
@@ -83,7 +84,11 @@ class WelcomeConnectActivity : BaseActivity<ActivityWelcomeConnectBinding, Conne
                             ""
                         }
                         binding.tvStatus.text = "Camera connected via $mode$hint"
-                        startActivity(Intent(this, SurveyListActivity::class.java))
+                        // Only auto-navigate when user connected from this screen (we're in foreground).
+                        // Reconnect from Survey/Preview must not open a new Survey screen.
+                        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                            startActivity(Intent(this, SurveyListActivity::class.java))
+                        }
                     }
                     EventStatus.FAILED -> {
                         binding.tvStatus.text = "Camera connection failed (${event.errorCode ?: -1})"
