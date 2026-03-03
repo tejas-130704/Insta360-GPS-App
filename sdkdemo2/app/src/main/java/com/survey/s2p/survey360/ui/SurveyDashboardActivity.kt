@@ -23,9 +23,12 @@ import com.survey.s2p.ui.capture.CaptureViewModel
 import com.arashivision.sdkcamera.camera.InstaCameraManager
 import com.arashivision.sdkcamera.camera.model.CaptureMode
 import com.arashivision.sdkmedia.player.listener.PlayerViewListener
+import com.arashivision.sdkmedia.work.WorkUtils
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, CaptureViewModel>() {
@@ -40,6 +43,8 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
     private var reconnectJob: Job? = null
     private var reconnectRecoveryRunning = false
     private var pendingRecordingRowId: Long? = null
+    /** Set when we create a row for an interrupted recording (interrupt or FINISH); prevents duplicate row. */
+    private var recordingRowCreatedForInterruptedSession = false
     private val liveGpsPoints: MutableList<GpsPointSample> = mutableListOf()
     private var latestGpsPoint: GpsPointSample? = null
     private val gpsTracker by lazy {
@@ -190,6 +195,17 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
                 recordingWasInterrupted = true
                 binding.tvRecordingState.text = "Recording: INTERRUPTED"
                 toast(event.message)
+                lifecycleScope.launch {
+                    if (recordingRowCreatedForInterruptedSession) {
+                        persistLiveGpsTrack()
+                        stopLiveGpsTracking()
+                        return@launch
+                    }
+                    pendingRecordingRowId = ensureMetadataRowForCurrentRecording(null)
+                    recordingRowCreatedForInterruptedSession = true
+                    persistLiveGpsTrack()
+                    stopLiveGpsTracking()
+                }
             }
             is CaptureEvent.SwitchCaptureModeEvent -> {
                 if (event.status == EventStatus.SUCCESS && pendingStartAfterModeSwitch) {
@@ -217,17 +233,37 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
                         pendingStopRequested = false
                         recordingWasInterrupted = false
                         pendingRecordingRowId = null
+                        recordingRowCreatedForInterruptedSession = false
                         binding.tvRecordingState.text = "Recording: ON"
                     }
                     CaptureEvent.CaptureStatus.FINISH -> {
                         val cameraPath = event.capturedPaths?.firstOrNull()
-                        if (pendingRecordingRowId != null && !cameraPath.isNullOrBlank()) {
-                            attachCameraPathToPendingRow(cameraPath)
+                        if (pendingRecordingRowId != null) {
+                            if (!cameraPath.isNullOrBlank()) {
+                                attachCameraPathToPendingRow(cameraPath)
+                            } else {
+                                tryAttachLatestCameraFileToPendingRow()
+                            }
+                            persistLiveGpsTrack()
+                            stopLiveGpsTracking()
                         } else if (activeRecordingStarted || pendingStopRequested) {
-                            createRecordingMetadata(event.capturedPaths)
+                            if (pendingStopRequested) {
+                                lifecycleScope.launch {
+                                    delay(250)
+                                    if (pendingRecordingRowId == null) {
+                                        val rowId = ensureMetadataRowForCurrentRecording(cameraPath)
+                                        if (rowId != null) {
+                                            pendingRecordingRowId = rowId
+                                            recordingRowCreatedForInterruptedSession = true
+                                        }
+                                    }
+                                    persistLiveGpsTrack()
+                                    stopLiveGpsTracking()
+                                }
+                            } else {
+                                createRecordingMetadata(event.capturedPaths)
+                            }
                         }
-                        persistLiveGpsTrack()
-                        stopLiveGpsTracking()
                         activeRecordingStarted = false
                         pendingStopRequested = false
                         binding.tvRecordingState.text = if (recordingWasInterrupted) "Recording: INTERRUPTED" else "Recording: OFF"
@@ -342,6 +378,8 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
             val cameraPath = capturedPaths?.firstOrNull()
             val rowId = ensureMetadataRowForCurrentRecording(cameraPath)
             if (rowId != null) pendingRecordingRowId = rowId
+            persistLiveGpsTrack()
+            stopLiveGpsTracking()
         }
     }
 
@@ -384,6 +422,27 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
             val recordings = dao.getBySurvey(currentSurvey.id)
             val pending = recordings.firstOrNull { it.id == rowId } ?: return@launch
             dao.update(pending.copy(cameraPath = cameraPath))
+        }
+    }
+
+    /**
+     * When the SDK does not provide the file path (e.g. after disconnect/reconnect stop), try to
+     * fetch the latest camera file from the device and attach it to the pending recording row.
+     */
+    private fun tryAttachLatestCameraFileToPendingRow() {
+        val rowId = pendingRecordingRowId ?: return
+        lifecycleScope.launch {
+            delay(800)
+            if (pendingRecordingRowId != rowId) return@launch
+            val path = withContext(Dispatchers.IO) {
+                runCatching {
+                    val works = WorkUtils.getAllCameraWorks()
+                    works.firstOrNull()?.urls?.firstOrNull()
+                }.getOrNull()
+            }
+            if (!path.isNullOrBlank()) {
+                attachCameraPathToPendingRow(path)
+            }
         }
     }
 
