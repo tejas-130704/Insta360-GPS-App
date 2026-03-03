@@ -29,6 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Objects
 import kotlin.coroutines.resume
 
@@ -45,6 +46,10 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
     private var lastRestartEmitAtMs: Long = 0L
     private var watchdogStarted: Boolean = false
     private var lastAutoRecoverAtMs: Long = 0L
+    private val previewOpenTimeoutMs = 6000L
+    private var lastPreviewParamsEventAtMs: Long = 0L
+    private var isOpeningPreviewStream: Boolean = false
+    private var initCaptureInProgress: Boolean = false
 
     lateinit var cameraOfflineData: CameraOfflineData
         private set
@@ -159,78 +164,84 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
     }
 
     fun initCapture() {
+        if (initCaptureInProgress) return
         logger.d("initCapture function invoke")
         viewModelScope.launch {
-            emitEvent(CaptureEvent.InitCaptureEvent(EventStatus.START))
-            // 获取相机参数
-            emitEvent(CaptureEvent.InitCaptureEvent(EventStatus.PROGRESS, CaptureEvent.InitStep.FETCH_CAMERA_OPTIONS))
-            val fetchCameraOptionsResult = fetchCameraOptions()
-            if (!fetchCameraOptionsResult) {
-                emitEvent(CaptureEvent.InitCaptureEvent(EventStatus.FAILED, CaptureEvent.InitStep.FETCH_CAMERA_OPTIONS))
-                return@launch
-            }
+            initCaptureInProgress = true
+            try {
+                emitEvent(CaptureEvent.InitCaptureEvent(EventStatus.START))
+                // 获取相机参数
+                emitEvent(CaptureEvent.InitCaptureEvent(EventStatus.PROGRESS, CaptureEvent.InitStep.FETCH_CAMERA_OPTIONS))
+                val fetchCameraOptionsResult = fetchCameraOptions()
+                if (!fetchCameraOptionsResult) {
+                    emitEvent(CaptureEvent.InitCaptureEvent(EventStatus.FAILED, CaptureEvent.InitStep.FETCH_CAMERA_OPTIONS))
+                    return@launch
+                }
 
             // 放在获取相机参数之后
             // 检查镜头是否为全景，如果不是则切换至全景
             emitEvent(CaptureEvent.InitCaptureEvent(EventStatus.PROGRESS, CaptureEvent.InitStep.CHECK_SENSOR))
-            val checkCameraSensorResult = checkCameraSensorMode()
-            if (!checkCameraSensorResult) {
-                emitEvent(CaptureEvent.InitCaptureEvent(EventStatus.FAILED, CaptureEvent.InitStep.CHECK_SENSOR))
-                return@launch
-            }
+                val checkCameraSensorResult = checkCameraSensorMode()
+                if (!checkCameraSensorResult) {
+                    emitEvent(CaptureEvent.InitCaptureEvent(EventStatus.FAILED, CaptureEvent.InitStep.CHECK_SENSOR))
+                    return@launch
+                }
 
             // http通信需先绑定相机网络
-            NetworkManager.cameraNet?.let {
-                connectivityManager.bindProcessToNetwork(it)
-            } ?: run {
-                emitEvent(CaptureEvent.InitCaptureEvent(EventStatus.FAILED, CaptureEvent.InitStep.INIT_SUPPORT_CONFIG))
-                return@launch
-            }
+                NetworkManager.cameraNet?.let {
+                    connectivityManager.bindProcessToNetwork(it)
+                } ?: run {
+                    emitEvent(CaptureEvent.InitCaptureEvent(EventStatus.FAILED, CaptureEvent.InitStep.INIT_SUPPORT_CONFIG))
+                    return@launch
+                }
 
             // 初始化json配置
             emitEvent(CaptureEvent.InitCaptureEvent(EventStatus.PROGRESS, CaptureEvent.InitStep.INIT_SUPPORT_CONFIG))
-            val initCameraSupportConfigResult = initCameraSupportConfig()
-            // http通信需先绑定相机网络
-            connectivityManager.bindProcessToNetwork(null)
-            if (!initCameraSupportConfigResult) {
-                emitEvent(CaptureEvent.InitCaptureEvent(EventStatus.FAILED, CaptureEvent.InitStep.INIT_SUPPORT_CONFIG))
-                return@launch
-            }
+                val initCameraSupportConfigResult = initCameraSupportConfig()
+                // http通信需先绑定相机网络
+                connectivityManager.bindProcessToNetwork(null)
+                if (!initCameraSupportConfigResult) {
+                    emitEvent(CaptureEvent.InitCaptureEvent(EventStatus.FAILED, CaptureEvent.InitStep.INIT_SUPPORT_CONFIG))
+                    return@launch
+                }
 
-            logger.d("initCapture create CameraOfflineData object")
-            cameraOfflineData = CameraOfflineData()
+                logger.d("initCapture create CameraOfflineData object")
+                cameraOfflineData = CameraOfflineData()
 
-            instaCameraManager.setPreviewStatusChangedListener(this@CaptureViewModel)
-            instaCameraManager.setCaptureStatusListener(this@CaptureViewModel)
-            startConnectionWatchdog()
+                instaCameraManager.setPreviewStatusChangedListener(this@CaptureViewModel)
+                instaCameraManager.setCaptureStatusListener(this@CaptureViewModel)
+                startConnectionWatchdog()
 
             // 开启预览流
-            emitEvent(CaptureEvent.InitCaptureEvent(EventStatus.PROGRESS, CaptureEvent.InitStep.OPEN_PREVIEW_STREAM))
-            val openPreviewStreamResult = openPreviewStream()
-            if (!openPreviewStreamResult) {
-                emitEvent(CaptureEvent.InitCaptureEvent(EventStatus.FAILED, CaptureEvent.InitStep.OPEN_PREVIEW_STREAM))
-                return@launch
-            }
+                emitEvent(CaptureEvent.InitCaptureEvent(EventStatus.PROGRESS, CaptureEvent.InitStep.OPEN_PREVIEW_STREAM))
+                val openPreviewStreamResult = openPreviewStream()
+                if (!openPreviewStreamResult) {
+                    emitEvent(CaptureEvent.InitCaptureEvent(EventStatus.FAILED, CaptureEvent.InitStep.OPEN_PREVIEW_STREAM))
+                    return@launch
+                }
 
             // 旧拍摄流程需要在预览流开启之后，将app校验合法性之后的Offline拍摄参数设置给相机
-            if (instaCameraManager.supportConfig?.supportNewCaptureControlFlow() == false) {
-                logger.d("[Old Capture Control Flow] set offline capture setting value to camera")
-                setOfflineCaptureSettingValueToCamera()
-            }
+                if (instaCameraManager.supportConfig?.supportNewCaptureControlFlow() == false) {
+                    logger.d("[Old Capture Control Flow] set offline capture setting value to camera")
+                    setOfflineCaptureSettingValueToCamera()
+                }
 
             // 开启预览流之后可能导致某些参数发生变化，需要重新获取相机参数
-            fetchCameraOptions()
+                fetchCameraOptions()
 
-            updateSDRemaining()
+                updateSDRemaining()
 
-            emitEvent(
-                CaptureEvent.InitCaptureEvent(
-                    EventStatus.SUCCESS,
-                    captureModeList = instaCameraManager.supportCaptureMode,
-                    currentCaptureMode = cameraOfflineData.currentCaptureMode,
-                    isSingleClickAction = isSingleClickAction()
+                emitEvent(
+                    CaptureEvent.InitCaptureEvent(
+                        EventStatus.SUCCESS,
+                        captureModeList = instaCameraManager.supportCaptureMode,
+                        currentCaptureMode = cameraOfflineData.currentCaptureMode,
+                        isSingleClickAction = isSingleClickAction()
+                    )
                 )
-            )
+            } finally {
+                initCaptureInProgress = false
+            }
         }
     }
 
@@ -465,26 +476,52 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
 
 
     private suspend fun openPreviewStream(isReopen: Boolean = false, isLive: Boolean = false, isRecord: Boolean = false): Boolean {
-        val suspendCancellableCoroutine = suspendCancellableCoroutine {
-            logger.d("openPreviewStream function invoke")
-            openPreviewStreamListener = { success ->
-                logger.d("openPreviewStream result : $success")
-                instaCameraManager.setStreamEncode()
-                if (success && isReopen) emitRestartPlayerEvent()
-                it.resume(success)
-                openPreviewStreamListener = null
-            }
-            val previewStreamType =
-                if (isLive) InstaCameraManager.PREVIEW_TYPE_LIVE else if (isRecord) InstaCameraManager.PREVIEW_TYPE_RECORD else InstaCameraManager.PREVIEW_TYPE_NORMAL
-            if (isReopen) {
-                emitEvent(CaptureEvent.ReopenPreviewStreamEvent)
-                instaCameraManager.restartPreviewStream(previewStreamType)
-            } else {
-                instaCameraManager.startPreviewStream(previewStreamType)
-            }
+        if (isOpeningPreviewStream) {
+            return instaCameraManager.previewStatus == InstaCameraManager.PREVIEW_STATUS_OPENED
         }
-        return suspendCancellableCoroutine
+        isOpeningPreviewStream = true
+        try {
+            val result = withTimeoutOrNull(previewOpenTimeoutMs) {
+                suspendCancellableCoroutine { continuation ->
+                    logger.d("openPreviewStream function invoke")
+                    var completed = false
+                    openPreviewStreamListener = listener@{ success ->
+                        if (completed) return@listener
+                        completed = true
+                        logger.d("openPreviewStream result : $success")
+                        instaCameraManager.setStreamEncode()
+                        if (success && isReopen) emitRestartPlayerEvent()
+                        if (continuation.isActive) {
+                            continuation.resume(success)
+                        }
+                        openPreviewStreamListener = null
+                    }
+                    val previewStreamType =
+                        if (isLive) InstaCameraManager.PREVIEW_TYPE_LIVE else if (isRecord) InstaCameraManager.PREVIEW_TYPE_RECORD else InstaCameraManager.PREVIEW_TYPE_NORMAL
+                    if (isReopen) {
+                        emitEvent(CaptureEvent.ReopenPreviewStreamEvent)
+                        instaCameraManager.restartPreviewStream(previewStreamType)
+                    } else {
+                        instaCameraManager.startPreviewStream(previewStreamType)
+                    }
+                    continuation.invokeOnCancellation {
+                        completed = true
+                        openPreviewStreamListener = null
+                    }
+                }
+            }
+            if (result == null) {
+                logger.w("openPreviewStream timeout after ${previewOpenTimeoutMs}ms")
+                openPreviewStreamListener = null
+                return false
+            }
+            return result
+        } finally {
+            isOpeningPreviewStream = false
+        }
     }
+
+    fun isCaptureReady(): Boolean = ::cameraOfflineData.isInitialized
 
     private suspend fun checkCameraSensorMode(): Boolean {
         logger.d("checkCameraSensorMode function invoke")
@@ -544,6 +581,13 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
         instaCameraManager.setPreviewStatusChangedListener(null)
     }
 
+    /** Call when camera disconnects so we don't hold stale stream/pipeline. Keeps listener so reconnect can receive onOpened. */
+    fun cleanupOnDisconnect() {
+        instaCameraManager.closePreviewStream()
+        instaCameraManager.setPipeline(null)
+        instaCameraManager.setPreviewStatusChangedListener(this)
+    }
+
     fun recoverPreviewAfterReconnect() {
         if (!::cameraOfflineData.isInitialized || isRecoveringPreview) return
         viewModelScope.launch {
@@ -557,7 +601,11 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
                     emitRestartPlayerEvent(force = true)
                 } else {
                     val isLiveMode = cameraOfflineData.currentCaptureMode.isLiveMode
-                    openPreviewStream(isReopen = false, isLive = isLiveMode, isRecord = false)
+                    val opened = openPreviewStream(isReopen = false, isLive = isLiveMode, isRecord = false)
+                    if (!opened && isPrimaryConnected()) {
+                        delay(350)
+                        openPreviewStream(isReopen = true, isLive = isLiveMode, isRecord = false)
+                    }
                 }
                 updateSDRemaining()
             } finally {
@@ -572,11 +620,13 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
         val isPrimaryConnect = connectType == InstaCameraManager.CONNECT_TYPE_WIFI ||
                 connectType == InstaCameraManager.CONNECT_TYPE_USB
         if (!isPrimaryConnect) return
-        if (!enabled && connectType == InstaCameraManager.CONNECT_TYPE_WIFI) {
-            if (appRecordingActive || instaCameraManager.isCameraWorking) {
+        if (!enabled) {
+            if (appRecordingActive || instaCameraManager.isCameraWorking || pendingStopSyncAfterReconnect) {
                 pendingStopSyncAfterReconnect = true
                 emitEvent(CaptureEvent.RecordingInterruptedEvent("Camera disconnected while recording. Attempting to stop capture..."))
-                viewModelScope.launch { stopCurrentCaptureBestEffort() }
+            }
+            if (::cameraOfflineData.isInitialized) {
+                cleanupOnDisconnect()
             }
             emitEvent(CameraWiFiDisconnectEvent)
             return
@@ -694,6 +744,11 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
 
     override fun onCaptureError(i: Int) {
         appRecordingActive = false
+        if (!isPrimaryConnected()) {
+            // SDK may dispatch capture error before we can send stop command.
+            // Keep stop-sync queued for the next reconnect.
+            pendingStopSyncAfterReconnect = true
+        }
         emitEvent(CaptureEvent.CameraCaptureEvent(captureMode = cameraOfflineData.currentCaptureMode, isSingleClickAction = isSingleClickAction(), errorCode = i))
     }
 
@@ -740,6 +795,9 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
         if (instaCameraManager.cameraConnectedType != InstaCameraManager.CONNECT_TYPE_WIFI) return
         if (isFetchingOptions) return
         if (!isPreviewStreamParamsChanged) return
+        val now = System.currentTimeMillis()
+        if (now - lastPreviewParamsEventAtMs < 900) return
+        lastPreviewParamsEventAtMs = now
 
         emitEvent(CaptureEvent.CameraPreviewStreamParamsChangedEvent)
 
@@ -861,6 +919,10 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
 
     private suspend fun stopCurrentCaptureBestEffort() {
         if (!::cameraOfflineData.isInitialized) return
+        if (!isPrimaryConnected()) {
+            pendingStopSyncAfterReconnect = true
+            return
+        }
         val mode = cameraOfflineData.currentCaptureMode
         if (mode.isLiveMode) {
             stopLive()
@@ -869,10 +931,17 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
         }
         // Give SDK time to dispatch callbacks before we attempt preview recovery.
         delay(300)
-        if (!instaCameraManager.isCameraWorking) {
+        if (!instaCameraManager.isCameraWorking && isPrimaryConnected()) {
             appRecordingActive = false
             pendingStopSyncAfterReconnect = false
+        } else {
+            pendingStopSyncAfterReconnect = true
         }
+    }
+
+    private fun isPrimaryConnected(): Boolean {
+        return instaCameraManager.cameraConnectedType == InstaCameraManager.CONNECT_TYPE_WIFI ||
+                instaCameraManager.cameraConnectedType == InstaCameraManager.CONNECT_TYPE_USB
     }
 
     private fun emitRestartPlayerEvent(force: Boolean = false) {

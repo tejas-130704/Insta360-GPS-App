@@ -8,6 +8,7 @@ import com.survey.s2p.base.BaseActivity
 import com.survey.s2p.base.BaseEvent
 import com.survey.s2p.base.EventStatus
 import com.survey.s2p.databinding.ActivityWelcomeConnectBinding
+import com.survey.s2p.ext.instaCameraManager
 import com.survey.s2p.survey360.core.ConnectivityUtils
 import com.survey.s2p.survey360.core.SessionManager
 import com.survey.s2p.ui.connect.ConnectEvent
@@ -27,6 +28,21 @@ class WelcomeConnectActivity : BaseActivity<ActivityWelcomeConnectBinding, Conne
 
     override fun initView() {
         binding.tvGreeting.text = getString(R.string.survey360_greeting, SessionManager.userName())
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshCameraStatus()
+    }
+
+    private fun refreshCameraStatus() {
+        val t = instaCameraManager.cameraConnectedType
+        if (t == InstaCameraManager.CONNECT_TYPE_WIFI || t == InstaCameraManager.CONNECT_TYPE_USB) {
+            val mode = if (t == InstaCameraManager.CONNECT_TYPE_WIFI) "WiFi" else "USB"
+            binding.tvStatus.text = "Camera connected via $mode"
+        } else if (t != InstaCameraManager.CONNECT_TYPE_BLE) {
+            binding.tvStatus.text = "Waiting for camera connection..."
+        }
     }
 
     override fun initListener() {

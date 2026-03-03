@@ -296,12 +296,11 @@ class ConnectViewModel : BaseViewModel() {
             }
 
             InstaCameraManager.CONNECT_TYPE_WIFI, InstaCameraManager.CONNECT_TYPE_USB -> {
-                if (enabled && (isConnectingUsb || isConnectingWiFi)) {
+                if (enabled) {
                     SPUtils.putString(SP_LAST_DEVICE_TYPE, instaCameraManager.cameraType)
                     SPUtils.putString(SP_LAST_DEVICE_SERIAL, instaCameraManager.cameraSerial.substring(0.coerceAtLeast(instaCameraManager.cameraSerial.length - 6)))
                     emitEvent(ConnectEvent.ConnectDeviceEvent(EventStatus.SUCCESS, connectType))
                     InstaApp.instance.startService(Intent(InstaApp.instance, ConnectService::class.java))
-                    // Return app traffic to Android default routing once camera is connected.
                     connectivityManager.bindProcessToNetwork(null)
                     isConnectingUsb = false
                     isConnectingWiFi = false

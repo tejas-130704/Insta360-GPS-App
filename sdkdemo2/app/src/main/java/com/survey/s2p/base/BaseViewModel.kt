@@ -54,7 +54,7 @@ open class BaseViewModel : ViewModel(), ICameraChangedCallback {
     }
 
     override fun onCameraTemperatureChanged(tempLevel: TemperatureLevel?) {
-        super.onCameraTemperatureChanged(tempLevel)
+        emitEvent(BaseEvent.CameraTemperatureChangedEvent(tempLevel))
     }
 
 

@@ -1,5 +1,7 @@
 package com.survey.s2p.base
 
+import com.arashivision.sdkcamera.camera.model.TemperatureLevel
+
 interface BaseEvent {
 
     object CameraBatteryLowEvent : BaseEvent
@@ -11,6 +13,8 @@ interface BaseEvent {
     class CameraStorageChangedEvent(var freeSpace: Long, var totalSpace: Long) : BaseEvent
 
     class CameraStatusChangedEvent(var enable: Boolean, var connectType: Int) : BaseEvent
+
+    class CameraTemperatureChangedEvent(var tempLevel: TemperatureLevel?) : BaseEvent
 }
 
 enum class EventStatus {

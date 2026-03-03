@@ -23,6 +23,8 @@ import com.survey.s2p.ui.capture.CaptureViewModel
 import com.arashivision.sdkcamera.camera.InstaCameraManager
 import com.arashivision.sdkcamera.camera.model.CaptureMode
 import com.arashivision.sdkmedia.player.listener.PlayerViewListener
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -34,6 +36,9 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
     private var pendingStartAfterModeSwitch = false
     private var lastReplayTimeMs = 0L
     private var wasPrimaryConnected = false
+    private var recordingWasInterrupted = false
+    private var reconnectJob: Job? = null
+    private var reconnectRecoveryRunning = false
     private var pendingRecordingRowId: Long? = null
     private val liveGpsPoints: MutableList<GpsPointSample> = mutableListOf()
     private var latestGpsPoint: GpsPointSample? = null
@@ -58,6 +63,11 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
     override fun onResume() {
         super.onResume()
         refreshStatus()
+        if (isPrimaryConnected() &&
+            instaCameraManager.previewStatus != InstaCameraManager.PREVIEW_STATUS_OPENED
+        ) {
+            startReconnectRecoveryLoop()
+        }
     }
 
     override fun onStop() {
@@ -67,7 +77,18 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
 
     override fun initView() {
         binding.capturePlayerView.setLifecycle(lifecycle)
-        viewModel.initCapture()
+        if (isPrimaryConnected()) {
+            binding.capturePlayerView.postDelayed({
+                if (!isFinishing && !isDestroyed && isPrimaryConnected()) {
+                    viewModel.initCapture()
+                }
+            }, 800)
+        } else {
+            binding.cameraPlaceholder.visibility = View.VISIBLE
+            binding.tvCameraStatus.text = "Camera: Disconnected"
+            binding.tvRecordingState.text = "Recording: OFF"
+            binding.tvLiveGps.text = "Live GPS: waiting..."
+        }
         lifecycleScope.launch {
             survey = Survey360Database.get().surveyDao().getById(surveyId)
             binding.tvSurveyName.text = survey?.areaName ?: "Unknown survey"
@@ -80,6 +101,9 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
             CameraReconnectHelper.showReconnectDialog(this) { msg ->
                 toast(msg)
                 refreshStatus()
+                if (msg.startsWith("Reconnecting camera")) {
+                    startReconnectRecoveryLoop()
+                }
             }
         }
         binding.btnStartRecording.setOnClickListener {
@@ -91,7 +115,8 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
             startLiveGpsTracking()
             val currentMode = kotlin.runCatching { viewModel.cameraOfflineData.currentCaptureMode }.getOrNull()
             if (currentMode == null) {
-                toast("Camera is still initializing. Please wait...")
+                viewModel.initCapture()
+                toast("Initializing camera preview. Please wait...")
                 stopLiveGpsTracking()
                 return@setOnClickListener
             }
@@ -140,7 +165,9 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
                         switchToRecordNormal(event.captureModeList ?: emptyList())
                     }
                     EventStatus.FAILED -> {
-                        toast("Unable to initialize camera preview")
+                        if (isPrimaryConnected()) {
+                            toast("Unable to initialize camera preview")
+                        }
                         binding.cameraPlaceholder.visibility = View.VISIBLE
                     }
                     else -> Unit
@@ -150,13 +177,17 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
                 viewModel.cameraPreviewStreamParamsChanged(binding.capturePlayerView)
             }
             CaptureEvent.RestartPlayerViewEvent -> {
-                if (!instaCameraManager.isCameraWorking) {
+                if (!instaCameraManager.isCameraWorking &&
+                    instaCameraManager.previewStatus == InstaCameraManager.PREVIEW_STATUS_OPENED &&
+                    isPrimaryConnected()
+                ) {
                     replayPreview()
                 }
             }
             is CaptureEvent.RecordingInterruptedEvent -> {
                 pendingStopRequested = true
                 activeRecordingStarted = false
+                recordingWasInterrupted = true
                 binding.tvRecordingState.text = "Recording: INTERRUPTED"
                 toast(event.message)
             }
@@ -184,6 +215,7 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
                     CaptureEvent.CaptureStatus.WORKING -> {
                         activeRecordingStarted = true
                         pendingStopRequested = false
+                        recordingWasInterrupted = false
                         pendingRecordingRowId = null
                         binding.tvRecordingState.text = "Recording: ON"
                     }
@@ -192,14 +224,14 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
                         if (pendingRecordingRowId != null && !cameraPath.isNullOrBlank()) {
                             attachCameraPathToPendingRow(cameraPath)
                         } else if (activeRecordingStarted || pendingStopRequested) {
-                            // Fallback path if STOPPING event/order is missed.
                             createRecordingMetadata(event.capturedPaths)
                         }
                         persistLiveGpsTrack()
                         stopLiveGpsTracking()
                         activeRecordingStarted = false
                         pendingStopRequested = false
-                        binding.tvRecordingState.text = "Recording: OFF"
+                        binding.tvRecordingState.text = if (recordingWasInterrupted) "Recording: INTERRUPTED" else "Recording: OFF"
+                        recordingWasInterrupted = false
                     }
                     CaptureEvent.CaptureStatus.ERROR -> {
                         persistLiveGpsTrack()
@@ -222,13 +254,20 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
                 if (!isPrimaryConnect) return
                 if (event.enable) {
                     if (!wasPrimaryConnected) {
-                        viewModel.recoverPreviewAfterReconnect()
+                        startReconnectRecoveryLoop()
                     }
                 } else {
                     binding.cameraPlaceholder.visibility = View.VISIBLE
                     binding.tvCameraStatus.text = "Camera: Disconnected"
                 }
                 wasPrimaryConnected = event.enable
+            }
+            is BaseEvent.CameraTemperatureChangedEvent -> {
+                if (activeRecordingStarted && event.tempLevel?.name != "NORMAL") {
+                    pendingStopRequested = true
+                    binding.tvRecordingState.text = "Recording: INTERRUPTED"
+                    toast("Camera overheating detected. Recording may stop automatically.")
+                }
             }
         }
         refreshStatus()
@@ -258,13 +297,44 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
     }
 
     private fun refreshStatus() {
-        val cameraConnected = instaCameraManager.cameraConnectedType in arrayOf(
-            InstaCameraManager.CONNECT_TYPE_WIFI,
-            InstaCameraManager.CONNECT_TYPE_USB
-        )
+        val cameraConnected = isPrimaryConnected()
         binding.tvCameraStatus.text = if (cameraConnected) "Camera: Connected" else "Camera: Disconnected"
         binding.tvGpsStatus.text = if (GpsUtils.isGpsEnabled()) "GPS: ON" else "GPS: OFF"
         binding.cameraPlaceholder.visibility = if (cameraConnected) View.GONE else View.VISIBLE
+    }
+
+    private fun isPrimaryConnected(): Boolean {
+        return instaCameraManager.cameraConnectedType in arrayOf(
+            InstaCameraManager.CONNECT_TYPE_WIFI,
+            InstaCameraManager.CONNECT_TYPE_USB
+        )
+    }
+
+    private fun startReconnectRecoveryLoop() {
+        if (reconnectRecoveryRunning) return
+        reconnectJob?.cancel()
+        reconnectJob = lifecycleScope.launch {
+            reconnectRecoveryRunning = true
+            try {
+                delay(1200)
+                repeat(14) {
+                    if (!isPrimaryConnected()) { delay(700); return@repeat }
+                    if (!viewModel.isCaptureReady()) {
+                        runCatching { viewModel.initCapture() }
+                        delay(2000)
+                        return@repeat
+                    }
+                    runCatching { viewModel.recoverPreviewAfterReconnect() }
+                    delay(800)
+                    if (instaCameraManager.previewStatus == InstaCameraManager.PREVIEW_STATUS_OPENED) {
+                        return@launch
+                    }
+                    delay(400)
+                }
+            } finally {
+                reconnectRecoveryRunning = false
+            }
+        }
     }
 
     private fun createRecordingMetadata(capturedPaths: Array<String>?) {
@@ -298,7 +368,11 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
             )
         )
         val cameraFileName = cameraPath?.substringAfterLast('/') ?: "unknown_camera_file"
-        toast("Saved: $fileName -> $cameraFileName")
+        if (cameraPath.isNullOrBlank()) {
+            toast("Saved: $fileName (camera file sync pending)")
+        } else {
+            toast("Saved: $fileName -> $cameraFileName")
+        }
         return rowId
     }
 
@@ -361,32 +435,47 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
             }
         })
         binding.capturePlayerView.post {
-            binding.capturePlayerView.prepare(viewModel.getCaptureParams().apply {
-                width = binding.capturePlayerView.width
-                height = binding.capturePlayerView.height
-                if (Pref.getCaptureActivityPlaneStitch()) {
-                    setScreenRatio(2, 1)
-                }
-            })
-            binding.capturePlayerView.play()
+            if (isFinishing || isDestroyed) return@post
+            if (!isPrimaryConnected() || instaCameraManager.previewStatus != InstaCameraManager.PREVIEW_STATUS_OPENED) {
+                binding.cameraPlaceholder.visibility = View.VISIBLE
+                return@post
+            }
+            runCatching {
+                binding.capturePlayerView.prepare(viewModel.getCaptureParams().apply {
+                    width = binding.capturePlayerView.width
+                    height = binding.capturePlayerView.height
+                    if (Pref.getCaptureActivityPlaneStitch()) {
+                        setScreenRatio(2, 1)
+                    }
+                })
+                binding.capturePlayerView.play()
+            }.onFailure {
+                binding.cameraPlaceholder.visibility = View.VISIBLE
+                toast("Preview recovery in progress...")
+            }
             binding.capturePlayerView.keepScreenOn = true
         }
     }
 
     private fun replayPreview() {
         if (isFinishing || isDestroyed || !viewModel.supportPreview()) return
+        if (!isPrimaryConnected() || instaCameraManager.previewStatus != InstaCameraManager.PREVIEW_STATUS_OPENED) return
         val now = System.currentTimeMillis()
-        // Frequent stream-restart events can cause visible flicker on unstable WiFi.
         if (now - lastReplayTimeMs < 1200) return
         lastReplayTimeMs = now
-        binding.capturePlayerView.prepare(viewModel.getCaptureParams().apply {
-            width = binding.capturePlayerView.width
-            height = binding.capturePlayerView.height
-        })
-        binding.capturePlayerView.play()
+        runCatching {
+            binding.capturePlayerView.prepare(viewModel.getCaptureParams().apply {
+                width = binding.capturePlayerView.width
+                height = binding.capturePlayerView.height
+            })
+            binding.capturePlayerView.play()
+        }.onFailure {
+            binding.cameraPlaceholder.visibility = View.VISIBLE
+        }
     }
 
     override fun onDestroy() {
+        reconnectJob?.cancel()
         gpsTracker.stop()
         binding.capturePlayerView.destroy()
         super.onDestroy()

@@ -33,8 +33,12 @@ class RecordingAdapter(
 
     inner class RecordingVH(private val binding: ItemRecordingBinding) : RecyclerView.ViewHolder(binding.root) {
         fun bind(item: RecordingEntity) {
-            val cameraFileName = item.cameraPath?.substringAfterLast('/') ?: "camera_file_unknown"
-            binding.tvFileName.text = "${item.fileName}  (${cameraFileName})"
+            val cameraFileName = item.cameraPath?.substringAfterLast('/')
+            binding.tvFileName.text = if (cameraFileName.isNullOrBlank()) {
+                item.fileName
+            } else {
+                "${item.fileName}  (${cameraFileName})"
+            }
             val gpsText = if (item.latitude != null && item.longitude != null) {
                 "GPS: ${item.latitude}, ${item.longitude}"
             } else {

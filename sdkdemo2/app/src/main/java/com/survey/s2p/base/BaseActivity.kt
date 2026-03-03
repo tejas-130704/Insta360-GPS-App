@@ -134,6 +134,14 @@ open class BaseActivity<T : ViewBinding, V : BaseViewModel> : AppCompatActivity(
             is CameraSDCardStateChangedEvent -> {
                 toast(if (event.enabled) R.string.camera_sd_card_insert else R.string.camera_sd_card_extract)
             }
+
+            is BaseEvent.CameraTemperatureChangedEvent -> {
+                event.tempLevel?.let { level ->
+                    if (level.name != "NORMAL") {
+                        toast("Camera temperature warning: $level")
+                    }
+                }
+            }
         }
     }
 
