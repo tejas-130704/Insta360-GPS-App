@@ -50,6 +50,7 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
     private var lastPreviewParamsEventAtMs: Long = 0L
     private var isOpeningPreviewStream: Boolean = false
     private var initCaptureInProgress: Boolean = false
+    private var needsReinitAfterDisconnect: Boolean = false
 
     lateinit var cameraOfflineData: CameraOfflineData
         private set
@@ -239,6 +240,7 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
                         isSingleClickAction = isSingleClickAction()
                     )
                 )
+                needsReinitAfterDisconnect = false
             } finally {
                 initCaptureInProgress = false
             }
@@ -521,7 +523,7 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
         }
     }
 
-    fun isCaptureReady(): Boolean = ::cameraOfflineData.isInitialized
+    fun isCaptureReady(): Boolean = ::cameraOfflineData.isInitialized && !needsReinitAfterDisconnect
 
     private suspend fun checkCameraSensorMode(): Boolean {
         logger.d("checkCameraSensorMode function invoke")
@@ -589,7 +591,7 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
     }
 
     fun recoverPreviewAfterReconnect() {
-        if (!::cameraOfflineData.isInitialized || isRecoveringPreview) return
+        if (!::cameraOfflineData.isInitialized || isRecoveringPreview || needsReinitAfterDisconnect) return
         viewModelScope.launch {
             isRecoveringPreview = true
             try {
@@ -621,6 +623,7 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
                 connectType == InstaCameraManager.CONNECT_TYPE_USB
         if (!isPrimaryConnect) return
         if (!enabled) {
+            needsReinitAfterDisconnect = true
             if (appRecordingActive || instaCameraManager.isCameraWorking || pendingStopSyncAfterReconnect) {
                 pendingStopSyncAfterReconnect = true
                 emitEvent(CaptureEvent.RecordingInterruptedEvent("Camera disconnected while recording. Attempting to stop capture..."))
