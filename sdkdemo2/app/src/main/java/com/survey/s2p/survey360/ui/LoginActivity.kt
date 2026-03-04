@@ -25,10 +25,14 @@ class LoginActivity : AppCompatActivity() {
         addPoweredByFooter()
         connectivityManager.bindProcessToNetwork(null)
 
-        updateModeUi()
+        // If we already have a valid session, skip login UI entirely.
         if (SessionManager.isLoggedIn()) {
-            binding.tvError.text = "Session found. Tap Login to continue or Create account to switch user."
+            goToWelcome()
+            finish()
+            return
         }
+
+        updateModeUi()
         binding.btnModeToggle.setOnClickListener {
             isSignupMode = !isSignupMode
             updateModeUi()

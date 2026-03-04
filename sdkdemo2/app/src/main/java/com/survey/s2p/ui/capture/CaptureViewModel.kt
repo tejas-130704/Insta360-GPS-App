@@ -164,6 +164,22 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
         }
     }
 
+    /**
+     * Apply a low-latency preview profile for the current capture mode (used by Survey dashboard).
+     * Uses the smallest latency value supported for the current mode. Does not change recording
+     * resolution or quality; only impacts how the preview stream is delivered.
+     */
+    fun applyLowLatencyPreviewProfile() {
+        if (!::cameraOfflineData.isInitialized) return
+        val mode = cameraOfflineData.currentCaptureMode
+        if (!mode.isVideoMode) return
+        kotlin.runCatching {
+            val support = getCaptureSettingSupportValueList(CaptureSetting.LATENCY)
+            val best = support.firstOrNull() ?: return
+            setCaptureSettingValue(mode, CaptureSetting.LATENCY, best)
+        }
+    }
+
     fun initCapture() {
         if (initCaptureInProgress) return
         logger.d("initCapture function invoke")

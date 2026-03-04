@@ -29,7 +29,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.isActive
 import java.util.Locale
+import kotlin.math.abs
 
 class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, CaptureViewModel>() {
     private var surveyId: Long = -1
@@ -45,6 +47,15 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
     private var pendingRecordingRowId: Long? = null
     /** Set when we create a row for an interrupted recording (interrupt or FINISH); prevents duplicate row. */
     private var recordingRowCreatedForInterruptedSession = false
+    /** Filenames (last path segment) on camera when we started this recording; used to detect the new file after stop. */
+    private var cameraFilenamesBeforeRecording: Set<String> = emptySet()
+    private var cameraFileResolverJob: Job? = null
+    /** Last known recording duration from SDK (ms), used to match new camera file by duration. */
+    private var lastRecordingDurationMs: Long = -1L
+    /** Last time we received a RECORD_TIME heartbeat while recording (wall-clock ms). */
+    private var lastRecordTimeEventMs: Long = -1L
+    /** Watchdog that detects stalled RECORD_TIME while recording. */
+    private var recordingHeartbeatJob: Job? = null
     private val liveGpsPoints: MutableList<GpsPointSample> = mutableListOf()
     private var latestGpsPoint: GpsPointSample? = null
     private val gpsTracker by lazy {
@@ -125,11 +136,16 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
                 stopLiveGpsTracking()
                 return@setOnClickListener
             }
-            if (currentMode != CaptureMode.RECORD_NORMAL) {
-                pendingStartAfterModeSwitch = true
-                switchToRecordNormal(instaCameraManager.supportCaptureMode)
-            } else {
-                viewModel.startCapture()
+            lifecycleScope.launch {
+                snapshotCameraFilesBeforeRecordingSync()
+                withContext(Dispatchers.Main) {
+                    if (currentMode != CaptureMode.RECORD_NORMAL) {
+                        pendingStartAfterModeSwitch = true
+                        switchToRecordNormal(instaCameraManager.supportCaptureMode)
+                    } else {
+                        viewModel.startCapture()
+                    }
+                }
             }
         }
         binding.btnStopRecording.setOnClickListener {
@@ -168,6 +184,7 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
                     EventStatus.SUCCESS -> {
                         displayPreviewStream()
                         switchToRecordNormal(event.captureModeList ?: emptyList())
+                        viewModel.applyLowLatencyPreviewProfile()
                     }
                     EventStatus.FAILED -> {
                         if (isPrimaryConnected()) {
@@ -223,7 +240,14 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
                     binding.capturePlayerView.windowCropInfo = event.windowCropInfo
                 }
                 event.streamResolution?.apply {
-                    binding.capturePlayerView.setPreviewResolution(width, height, fps)
+                    var targetWidth = width
+                    var targetHeight = height
+                    if (width > 1920) {
+                        targetWidth = 1920
+                        targetHeight = (height * 1920) / width
+                    }
+                    val targetFps = if (fps > 30) 30 else fps
+                    binding.capturePlayerView.setPreviewResolution(targetWidth, targetHeight, targetFps)
                 }
             }
             is CaptureEvent.CameraCaptureEvent -> {
@@ -234,9 +258,39 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
                         recordingWasInterrupted = false
                         pendingRecordingRowId = null
                         recordingRowCreatedForInterruptedSession = false
+                        cameraFileResolverJob?.cancel()
+                        lastRecordingDurationMs = -1L
+                        lastRecordTimeEventMs = System.currentTimeMillis()
+                        recordingHeartbeatJob?.cancel()
+                        recordingHeartbeatJob = lifecycleScope.launch {
+                            while (isActive) {
+                                delay(1000)
+                                if (!activeRecordingStarted) break
+                                val lastBeat = lastRecordTimeEventMs
+                                val now = System.currentTimeMillis()
+                                if (lastBeat > 0 && now - lastBeat > 3000 && !pendingStopRequested) {
+                                    // No RECORD_TIME heartbeat for >3s while we think we're recording:
+                                    // treat as a freeze and trigger the same stop/save path as the Stop button.
+                                    recordingWasInterrupted = true
+                                    pendingStopRequested = true
+                                    binding.tvRecordingState.text = "Recording: INTERRUPTED"
+                                    binding.btnStopRecording.performClick()
+                                    break
+                                }
+                            }
+                        }
                         binding.tvRecordingState.text = "Recording: ON"
                     }
+                    CaptureEvent.CaptureStatus.RECORD_TIME -> {
+                        if (event.recordTime > 0) {
+                            lastRecordingDurationMs = event.recordTime
+                            lastRecordTimeEventMs = System.currentTimeMillis()
+                        }
+                    }
                     CaptureEvent.CaptureStatus.FINISH -> {
+                        recordingHeartbeatJob?.cancel()
+                        recordingHeartbeatJob = null
+                        lastRecordTimeEventMs = -1L
                         val cameraPath = event.capturedPaths?.firstOrNull()
                         if (pendingRecordingRowId != null) {
                             if (!cameraPath.isNullOrBlank()) {
@@ -257,6 +311,9 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
                                             recordingRowCreatedForInterruptedSession = true
                                         }
                                     }
+                                    if (cameraPath.isNullOrBlank()) {
+                                        tryAttachLatestCameraFileToPendingRow()
+                                    }
                                     persistLiveGpsTrack()
                                     stopLiveGpsTracking()
                                 }
@@ -270,6 +327,9 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
                         recordingWasInterrupted = false
                     }
                     CaptureEvent.CaptureStatus.ERROR -> {
+                        recordingHeartbeatJob?.cancel()
+                        recordingHeartbeatJob = null
+                        lastRecordTimeEventMs = -1L
                         persistLiveGpsTrack()
                         stopLiveGpsTracking()
                         activeRecordingStarted = false
@@ -283,6 +343,12 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
             CaptureEvent.CameraWiFiDisconnectEvent -> {
                 binding.cameraPlaceholder.visibility = View.VISIBLE
                 binding.tvCameraStatus.text = "Camera: Disconnected"
+                binding.tvCameraBattery.text = "Battery: --%"
+                binding.tvCameraTemperature.text = "Temp: --"
+                 recordingHeartbeatJob?.cancel()
+                 recordingHeartbeatJob = null
+                 lastRecordTimeEventMs = -1L
+                toast("Camera disconnected. If the camera's WiFi turned off, turn it on on the camera, then connect your phone to the camera WiFi in Settings.")
             }
             is BaseEvent.CameraStatusChangedEvent -> {
                 val isPrimaryConnect = event.connectType == InstaCameraManager.CONNECT_TYPE_WIFI ||
@@ -295,15 +361,41 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
                 } else {
                     binding.cameraPlaceholder.visibility = View.VISIBLE
                     binding.tvCameraStatus.text = "Camera: Disconnected"
+                    binding.tvCameraBattery.text = "Battery: --%"
+                    binding.tvCameraTemperature.text = "Temp: --"
+                    recordingHeartbeatJob?.cancel()
+                    recordingHeartbeatJob = null
+                    lastRecordTimeEventMs = -1L
+                    toast("Camera disconnected. If the camera's WiFi turned off, turn it on on the camera, then connect your phone to the camera WiFi in Settings.")
                 }
                 wasPrimaryConnected = event.enable
             }
             is BaseEvent.CameraTemperatureChangedEvent -> {
-                if (activeRecordingStarted && event.tempLevel?.name != "NORMAL") {
+                val levelName = event.tempLevel?.name ?: "UNKNOWN"
+                val (label, color) = when (levelName) {
+                    "NORMAL" -> "Temp: Normal" to 0xFF4CAF50.toInt()   // green
+                    "HIGH" -> "Temp: High" to 0xFFFFC107.toInt()      // amber
+                    "VERY_HIGH", "CRITICAL" -> "Temp: Critical" to 0xFFF44336.toInt() // red
+                    else -> "Temp: $levelName" to 0xFFFFFFFF.toInt()
+                }
+                binding.tvCameraTemperature.text = label
+                binding.tvCameraTemperature.setTextColor(color)
+                if (activeRecordingStarted && levelName != "NORMAL") {
                     pendingStopRequested = true
                     binding.tvRecordingState.text = "Recording: INTERRUPTED"
                     toast("Camera overheating detected. Recording may stop automatically.")
                 }
+            }
+            is BaseEvent.CameraBatteryUpdateEvent -> {
+                val batteryText = "Battery: ${event.batteryLevel}%"
+                val color = when {
+                    event.batteryLevel >= 60 -> 0xFF4CAF50.toInt()   // green
+                    event.batteryLevel >= 30 -> 0xFFFFC107.toInt()   // amber
+                    else -> 0xFFF44336.toInt()                      // red
+                }
+                val chargingSuffix = if (event.isCharging) " (Charging)" else ""
+                binding.tvCameraBattery.text = batteryText + chargingSuffix
+                binding.tvCameraBattery.setTextColor(color)
             }
         }
         refreshStatus()
@@ -337,6 +429,10 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
         binding.tvCameraStatus.text = if (cameraConnected) "Camera: Connected" else "Camera: Disconnected"
         binding.tvGpsStatus.text = if (GpsUtils.isGpsEnabled()) "GPS: ON" else "GPS: OFF"
         binding.cameraPlaceholder.visibility = if (cameraConnected) View.GONE else View.VISIBLE
+        if (cameraConnected && binding.tvCameraTemperature.text == "Temp: --") {
+            binding.tvCameraTemperature.text = "Temp: Normal"
+            binding.tvCameraTemperature.setTextColor(0xFF4CAF50.toInt())
+        }
     }
 
     private fun isPrimaryConnected(): Boolean {
@@ -425,23 +521,103 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
         }
     }
 
+    private fun normalizeFileKey(url: String): String {
+        val path = url.substringBefore('?').trim()
+        val name = path.substringAfterLast('/').trim()
+        return if (name.isNotEmpty()) name.lowercase() else path.lowercase()
+    }
+
+    private suspend fun snapshotCameraFilesBeforeRecordingSync() {
+        cameraFilenamesBeforeRecording = withContext(Dispatchers.IO) {
+            runCatching {
+                instaCameraManager.allUrlList
+                WorkUtils.getAllCameraWorks()
+                    .flatMap { it.urls?.toList().orEmpty() }
+                    .map { normalizeFileKey(it) }
+                    .toSet()
+            }.getOrDefault(emptySet())
+        }
+    }
+
     /**
-     * When the SDK does not provide the file path (e.g. after disconnect/reconnect stop), try to
-     * fetch the latest camera file from the device and attach it to the pending recording row.
+     * When the SDK does not provide the file path (e.g. after disconnect/reconnect stop),
+     * poll the camera's media list for a NEW file (by normalized filename). Poll aggressively
+     * at first so we resolve in a few seconds; total window ~20s, runs in background so user
+     * can start a new recording without waiting.
      */
     private fun tryAttachLatestCameraFileToPendingRow() {
         val rowId = pendingRecordingRowId ?: return
-        lifecycleScope.launch {
-            delay(800)
+        cameraFileResolverJob?.cancel()
+        cameraFileResolverJob = lifecycleScope.launch {
+            delay(2000)
             if (pendingRecordingRowId != rowId) return@launch
-            val path = withContext(Dispatchers.IO) {
-                runCatching {
-                    val works = WorkUtils.getAllCameraWorks()
-                    works.firstOrNull()?.urls?.firstOrNull()
-                }.getOrNull()
+
+            val newPath = withContext(Dispatchers.IO) {
+                try {
+                    val connectedType = instaCameraManager.cameraConnectedType
+                    if (connectedType != InstaCameraManager.CONNECT_TYPE_WIFI &&
+                        connectedType != InstaCameraManager.CONNECT_TYPE_USB
+                    ) {
+                        return@withContext null
+                    }
+
+                    val knownNames = cameraFilenamesBeforeRecording
+                    val targetDuration = lastRecordingDurationMs
+                    var bestUrl: String? = null
+                    var bestScore: Long = Long.MAX_VALUE
+
+                    instaCameraManager.allUrlList
+
+                    fun considerCandidate(url: String, durationMs: Long) {
+                        // Skip if we already knew this file name before recording started.
+                        if (knownNames.isNotEmpty() && normalizeFileKey(url) in knownNames) return
+                        val score = if (targetDuration > 0 && durationMs > 0) {
+                            abs(durationMs - targetDuration)
+                        } else {
+                            // If we don't know duration, treat it as a weak candidate.
+                            Long.MAX_VALUE / 4
+                        }
+                        if (score < bestScore) {
+                            bestScore = score
+                            bestUrl = url
+                        }
+                    }
+
+                    if (knownNames.isEmpty()) {
+                        // No snapshot; poll a few times and pick the file whose duration is closest
+                        // to what we observed during recording.
+                        repeat(6) { i ->
+                            if (i > 0) delay(500)
+                            instaCameraManager.allUrlList
+                            val works = WorkUtils.getAllCameraWorks()
+                            works.forEach { work ->
+                                val url = work.urls?.firstOrNull() ?: return@forEach
+                                considerCandidate(url, work.durationInMs)
+                            }
+                        }
+                    } else {
+                        // We know the pre-recording filenames; poll aggressively and look for
+                        // a new file whose duration matches our recording duration.
+                        for (attempt in 0 until 30) {
+                            if (attempt > 0) delay(if (attempt < 20) 400L else 1500L)
+                            instaCameraManager.allUrlList
+                            val works = WorkUtils.getAllCameraWorks()
+                            works.forEach { work ->
+                                val url = work.urls?.firstOrNull() ?: return@forEach
+                                considerCandidate(url, work.durationInMs)
+                            }
+                        }
+                    }
+                    bestUrl
+                } catch (_: Exception) {
+                    null
+                }
             }
-            if (!path.isNullOrBlank()) {
-                attachCameraPathToPendingRow(path)
+
+            if (!newPath.isNullOrBlank() && pendingRecordingRowId == rowId) {
+                attachCameraPathToPendingRow(newPath)
+                val cameraFileName = newPath.substringAfterLast('/')
+                toast("Camera file resolved: $cameraFileName")
             }
         }
     }
