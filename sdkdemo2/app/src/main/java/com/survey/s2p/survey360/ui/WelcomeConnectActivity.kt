@@ -3,6 +3,7 @@ package com.survey.s2p.survey360.ui
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.View
 import com.survey.s2p.R
 import com.survey.s2p.base.BaseActivity
 import com.survey.s2p.base.BaseEvent
@@ -29,6 +30,11 @@ class WelcomeConnectActivity : BaseActivity<ActivityWelcomeConnectBinding, Conne
 
     override fun initView() {
         binding.tvGreeting.text = getString(R.string.survey360_greeting, SessionManager.userName())
+        // Keep this screen as a simple greeting/permissions screen; camera connect
+        // controls are now handled from the preview page instead.
+        binding.btnConnectWifi.visibility = View.GONE
+        binding.btnConnectUsb.visibility = View.GONE
+        binding.btnDisconnectCamera.visibility = View.GONE
     }
 
     override fun onResume() {
@@ -47,21 +53,21 @@ class WelcomeConnectActivity : BaseActivity<ActivityWelcomeConnectBinding, Conne
     }
 
     override fun initListener() {
-        binding.btnBack.setOnClickListener { finish() }
-        binding.btnConnectWifi.setOnClickListener { viewModel.connectDeviceByWiFi() }
-        binding.btnConnectUsb.setOnClickListener { viewModel.connectDeviceByUsb() }
-        binding.btnDisconnectCamera.setOnClickListener {
-            viewModel.disconnectCamera()
-            binding.tvStatus.text = "Disconnecting camera..."
-        }
         binding.btnContinueSurveys.setOnClickListener {
             startActivity(Intent(this, SurveyListActivity::class.java))
         }
         binding.btnLogout.setOnClickListener {
-            viewModel.disconnectCamera()
-            SessionManager.clearSession()
-            startActivity(Intent(this, LoginActivity::class.java))
-            finish()
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Logout")
+                .setMessage("Are you sure you want to log out?")
+                .setPositiveButton("Logout") { _, _ ->
+                    viewModel.disconnectCamera()
+                    SessionManager.clearSession()
+                    startActivity(Intent(this, LoginActivity::class.java))
+                    finish()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
         }
     }
 

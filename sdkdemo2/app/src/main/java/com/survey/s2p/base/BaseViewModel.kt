@@ -6,6 +6,7 @@ import com.survey.s2p.ext.instaCameraManager
 import com.arashivision.sdkcamera.camera.InstaCameraManager
 import com.arashivision.sdkcamera.camera.callback.ICameraChangedCallback
 import com.arashivision.sdkcamera.camera.model.TemperatureLevel
+import com.survey.s2p.survey360.core.UiSoundManager
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -60,5 +61,19 @@ open class BaseViewModel : ViewModel(), ICameraChangedCallback {
 
     override fun onCameraStatusChanged(enabled: Boolean, connectType: Int) {
         emitEvent(BaseEvent.CameraStatusChangedEvent(enabled,connectType))
+        if (connectType == InstaCameraManager.CONNECT_TYPE_WIFI ||
+            connectType == InstaCameraManager.CONNECT_TYPE_USB
+        ) {
+            if (enabled) {
+                UiSoundManager.playConnect()
+            } else {
+                UiSoundManager.playDisconnectWarningIfNotSuppressed()
+            }
+        }
+    }
+
+    override fun onCameraConnectError(errorCode: Int) {
+        emitEvent(BaseEvent.CameraConnectErrorEvent(errorCode))
+        UiSoundManager.playConnectionError()
     }
 }

@@ -2,26 +2,48 @@ package com.survey.s2p.survey360.core
 
 import android.content.Intent
 import android.provider.Settings
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import com.arashivision.insta360.basecamera.camera.CameraType
 import com.arashivision.insta360.basecamera.camera.CameraWifiPrefix
 import com.survey.s2p.ext.connectedWiFiSsid
 import com.survey.s2p.ext.instaCameraManager
 import com.arashivision.sdkcamera.camera.InstaCameraManager
+import com.survey.s2p.survey360.core.UiSoundManager
 
 object CameraReconnectHelper {
     fun showReconnectDialog(
         activity: androidx.appcompat.app.AppCompatActivity,
         onStatus: (String) -> Unit
     ) {
-        val options = arrayOf("Reconnect via WiFi", "Reconnect via USB", "Disconnect camera")
+        val options = arrayOf("CONNECT", "DISCONNECT")
+        val cameraConnected = instaCameraManager.cameraConnectedType == InstaCameraManager.CONNECT_TYPE_WIFI ||
+                instaCameraManager.cameraConnectedType == InstaCameraManager.CONNECT_TYPE_USB
         AlertDialog.Builder(activity)
             .setTitle("Camera Connection")
             .setItems(options) { _, which ->
                 when (which) {
-                    0 -> reconnectWiFi(activity, onStatus)
-                    1 -> reconnectUsb(onStatus)
-                    2 -> disconnect(onStatus)
+                    0 -> {
+                        if (cameraConnected) {
+                            Toast.makeText(activity, "Camera already connected. Disconnect first.", Toast.LENGTH_SHORT).show()
+                        } else {
+                            androidx.appcompat.app.AlertDialog.Builder(activity)
+                                .setTitle("Turn off mobile data")
+                                .setMessage("For best stability, turn off mobile data before connecting to the camera.")
+                                .setPositiveButton("Continue") { _, _ ->
+                                    reconnectWiFi(activity, onStatus)
+                                }
+                                .setNegativeButton("Cancel", null)
+                                .show()
+                        }
+                    }
+                    1 -> {
+                        if (!cameraConnected) {
+                            Toast.makeText(activity, "No camera connected to disconnect.", Toast.LENGTH_SHORT).show()
+                        } else {
+                            disconnect(onStatus)
+                        }
+                    }
                 }
             }
             .setNegativeButton("Cancel", null)
@@ -49,7 +71,7 @@ object CameraReconnectHelper {
             return
         }
         instaCameraManager.openCamera(InstaCameraManager.CONNECT_TYPE_WIFI)
-        onStatus("Reconnecting camera via WiFi...")
+        onStatus("Connecting...")
     }
 
     private fun reconnectUsb(onStatus: (String) -> Unit) {
@@ -59,6 +81,8 @@ object CameraReconnectHelper {
 
     private fun disconnect(onStatus: (String) -> Unit) {
         instaCameraManager.closeCamera()
+        UiSoundManager.markUserInitiatedDisconnect()
+        UiSoundManager.playDisconnect()
         onStatus("Disconnecting camera...")
     }
 }

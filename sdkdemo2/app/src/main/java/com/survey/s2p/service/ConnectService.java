@@ -54,7 +54,7 @@ public class ConnectService extends Service {
         );
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_launcher) // 必须为透明背景的白色图标
+                .setSmallIcon(R.drawable.app_logo) // 必须为透明背景的白色图标
                 .setContentTitle("服务正在运行")
                 .setContentText("点击回到主界面")
                 .setAutoCancel(false)

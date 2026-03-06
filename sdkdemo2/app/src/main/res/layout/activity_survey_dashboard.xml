@@ -6,48 +6,64 @@
     android:orientation="vertical"
     android:padding="10dp">
 
-    <Button
-        android:id="@+id/btn_back"
-        android:layout_width="wrap_content"
+    <TextView
+        android:id="@+id/tv_title_dashboard"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Back" />
+        android:text="DASHBOARD"
+        android:textStyle="bold"
+        android:textSize="20sp"
+        android:gravity="center_horizontal"
+        android:textAlignment="center" />
 
     <TextView
         android:id="@+id/tv_survey_name"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:textStyle="bold" />
+        android:textStyle="bold"
+        android:gravity="center_horizontal"
+        android:textAlignment="center"
+        android:singleLine="true"
+        android:ellipsize="end" />
 
     <TextView
         android:id="@+id/tv_camera_status"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp" />
+        android:layout_marginTop="6dp"
+        android:gravity="center_horizontal"
+        android:textAlignment="center" />
 
     <TextView
         android:id="@+id/tv_gps_status"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:textAlignment="center" />
 
     <TextView
         android:id="@+id/tv_recording_state"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Recording: OFF" />
+        android:text="Recording: OFF"
+        android:gravity="center_horizontal"
+        android:textAlignment="center" />
 
     <TextView
         android:id="@+id/tv_live_gps"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Live GPS: waiting..." />
+        android:text="Live GPS: waiting..."
+        android:gravity="center_horizontal"
+        android:textAlignment="center" />
 
     <Button
         android:id="@+id/btn_reconnect_camera"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="Reconnect Camera (WiFi/USB)" />
+        android:text="Camera Connections" />
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -122,4 +138,14 @@
         android:layout_marginTop="8dp"
         android:text="Manage Recordings" />
 
+    <TextView
+        android:id="@+id/tv_footer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:textAlignment="center"
+        android:textSize="11sp"
+        android:text="@string/powered_by_footer"
+        android:paddingTop="4dp"
+        android:paddingBottom="6dp" />
 </LinearLayout>

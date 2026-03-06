@@ -14,7 +14,9 @@
             android:layout_height="wrap_content"
             android:text="Survey 360"
             android:textSize="28sp"
-            android:textStyle="bold" />
+            android:textStyle="bold"
+            android:gravity="center_horizontal"
+            android:textAlignment="center" />
 
         <EditText
             android:id="@+id/et_name"

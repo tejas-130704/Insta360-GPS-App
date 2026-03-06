@@ -367,5 +367,5 @@
     <string name="wifi_setting_close_wifi_successful">Close Camera Wi-Fi successful</string>
     <string name="wifi_setting_close_wifi_failed">Close Camera Wi-Fi failed</string>
     <string name="survey360_greeting">Welcome, %1$s</string>
-    <string name="powered_by_footer">Powered by S2P Robotics</string>
+    <string name="powered_by_footer">From the labs of S2P Robotics · S2P Eye Division</string>
 </resources>

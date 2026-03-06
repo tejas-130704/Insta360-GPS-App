@@ -6,6 +6,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import com.survey.s2p.R
@@ -27,7 +28,7 @@ class LoginActivity : AppCompatActivity() {
 
         // If we already have a valid session, skip login UI entirely.
         if (SessionManager.isLoggedIn()) {
-            goToWelcome()
+            goToHome()
             finish()
             return
         }
@@ -55,7 +56,7 @@ class LoginActivity : AppCompatActivity() {
             binding.btnAuthAction.isEnabled = true
             result.onSuccess {
                 SessionManager.saveSession(it.userId, it.name, it.email, it.token)
-                goToWelcome()
+                goToHome()
             }.onFailure { err ->
                 binding.tvError.text = err.message ?: "Authentication failed"
             }
@@ -74,8 +75,8 @@ class LoginActivity : AppCompatActivity() {
         binding.btnModeToggle.text = if (isSignupMode) "Have an account? Login" else "Create account / switch user"
     }
 
-    private fun goToWelcome() {
-        startActivity(Intent(this, WelcomeConnectActivity::class.java))
+    private fun goToHome() {
+        startActivity(Intent(this, SurveyListActivity::class.java))
         finish()
     }
 
@@ -84,7 +85,14 @@ class LoginActivity : AppCompatActivity() {
         val footer = TextView(this).apply {
             text = getString(R.string.powered_by_footer)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            setTextColor(0x99FFFFFF.toInt())
+            val tv = TypedValue()
+            val resolved = theme.resolveAttribute(android.R.attr.textColorSecondary, tv, true)
+            val color = if (resolved && tv.resourceId != 0) {
+                ContextCompat.getColor(this@LoginActivity, tv.resourceId)
+            } else {
+                0x99000000.toInt()
+            }
+            setTextColor(color)
             gravity = Gravity.CENTER
             setPadding(0, dp(4), 0, dp(6))
         }
@@ -94,6 +102,15 @@ class LoginActivity : AppCompatActivity() {
             Gravity.BOTTOM
         )
         contentView.addView(footer, params)
+        footer.post {
+            val extra = footer.height
+            contentView.setPadding(
+                contentView.paddingLeft,
+                contentView.paddingTop,
+                contentView.paddingRight,
+                contentView.paddingBottom + extra
+            )
+        }
     }
 
     private fun dp(v: Int): Int =

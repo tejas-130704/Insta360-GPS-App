@@ -11,6 +11,7 @@ import com.survey.s2p.survey360.core.SessionManager
 import com.survey.s2p.survey360.data.RecordingEntity
 import com.survey.s2p.survey360.data.Survey360Database
 import com.survey.s2p.survey360.network.NetworkModule
+import com.survey.s2p.survey360.core.UiSoundManager
 import com.google.gson.Gson
 import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -33,23 +34,36 @@ class RecordingManagementActivity : BaseActivity<ActivityRecordingManagementBind
     }
 
     override fun initView() {
-        binding.btnBack.setOnClickListener { finish() }
         binding.rvRecordings.layoutManager = LinearLayoutManager(this)
         binding.rvRecordings.adapter = adapter
-        binding.tvNetworkHint.text = if (ConnectivityUtils.isInternetAvailable()) {
-            "Internet available"
-        } else {
-            "No internet. Connect via mobile data or switch network before upload."
-        }
+        updateNetworkHint()
         refreshRecordings()
     }
 
     override fun onResume() {
         super.onResume()
+        updateNetworkHint()
         refreshRecordings()
     }
 
-    override fun onEvent(event: BaseEvent) = Unit
+    override fun onEvent(event: BaseEvent) {
+        super.onEvent(event)
+        updateNetworkHint()
+    }
+
+    private fun updateNetworkHint() {
+        val cameraConnected = com.survey.s2p.ext.instaCameraManager.cameraConnectedType in arrayOf(
+            com.arashivision.sdkcamera.camera.InstaCameraManager.CONNECT_TYPE_WIFI,
+            com.arashivision.sdkcamera.camera.InstaCameraManager.CONNECT_TYPE_USB
+        )
+        val online = ConnectivityUtils.isInternetAvailable()
+        val label = when {
+            cameraConnected -> "OFFLINE"
+            online -> "ONLINE"
+            else -> "OFFLINE"
+        }
+        binding.tvNetworkHint.text = label
+    }
 
     private fun refreshRecordings() {
         lifecycleScope.launch {
@@ -68,6 +82,29 @@ class RecordingManagementActivity : BaseActivity<ActivityRecordingManagementBind
 
     private fun uploadRecording(recording: RecordingEntity) {
         lifecycleScope.launch {
+            val cameraConnected = com.survey.s2p.ext.instaCameraManager.cameraConnectedType in arrayOf(
+                com.arashivision.sdkcamera.camera.InstaCameraManager.CONNECT_TYPE_WIFI,
+                com.arashivision.sdkcamera.camera.InstaCameraManager.CONNECT_TYPE_USB
+            )
+            if (cameraConnected) {
+                UiSoundManager.playDisconnectWarningIfNotSuppressed()
+                androidx.appcompat.app.AlertDialog.Builder(this@RecordingManagementActivity)
+                    .setTitle("Camera connected")
+                    .setMessage("To upload recordings, disconnect the camera and ensure internet connectivity is available, or upload later.")
+                    .setPositiveButton("Disconnect & upload") { _, _ ->
+                        com.survey.s2p.ext.instaCameraManager.closeCamera()
+                        updateNetworkHint()
+                        // After disconnect, re-check internet and proceed if available.
+                        if (!ConnectivityUtils.isInternetAvailable()) {
+                            toast("No internet available for upload")
+                        } else {
+                            uploadRecording(recording)
+                        }
+                    }
+                    .setNegativeButton("Upload later", null)
+                    .show()
+                return@launch
+            }
             if (!ConnectivityUtils.isInternetAvailable()) {
                 toast("No internet available for upload")
                 return@launch

@@ -6,8 +6,6 @@ import android.os.Looper
 import android.os.Message
 import android.util.TypedValue
 import android.view.Gravity
-import android.widget.FrameLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
@@ -20,11 +18,10 @@ import com.survey.s2p.base.BaseEvent.CameraSDCardStateChangedEvent
 import com.survey.s2p.base.BaseEvent.CameraStorageChangedEvent
 import com.survey.s2p.util.ViewBindingUtils
 import com.survey.s2p.util.ViewBindingUtils.createViewModel
+import com.survey.s2p.survey360.core.UiSoundManager
 import com.survey.s2p.view.LoadingView
 import com.elvishew.xlog.Logger
 import com.elvishew.xlog.XLog
-import com.gyf.immersionbar.BarHide
-import com.gyf.immersionbar.ImmersionBar
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.LinkedList
@@ -67,10 +64,9 @@ open class BaseActivity<T : ViewBinding, V : BaseViewModel> : AppCompatActivity(
     override fun onCreate(savedInstanceState: Bundle?) {
         logger.d("[lifecycle] " + javaClass.simpleName + " onCreate")
         super.onCreate(savedInstanceState)
-        ImmersionBar.with(this).hideBar(BarHide.FLAG_HIDE_BAR).init()
+        UiSoundManager.init(applicationContext)
         this.binding = ViewBindingUtils.createBinding(javaClass, layoutInflater, 0, null)
         setContentView(this.binding.root)
-        addPoweredByFooter()
         this.viewModel = createViewModel(this, 1)
         lifecycleScope.launch {
             viewModel.event.collect { onEvent(it) }
@@ -79,22 +75,6 @@ open class BaseActivity<T : ViewBinding, V : BaseViewModel> : AppCompatActivity(
         initListener()
     }
 
-    private fun addPoweredByFooter() {
-        val contentView = findViewById<android.view.ViewGroup>(android.R.id.content)
-        val footer = TextView(this).apply {
-            text = getString(R.string.powered_by_footer)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            setTextColor(0x99FFFFFF.toInt())
-            gravity = Gravity.CENTER
-            setPadding(0, dpToPx(4), 0, dpToPx(6))
-        }
-        val params = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM
-        )
-        contentView.addView(footer, params)
-    }
 
     private fun dpToPx(dp: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp.toFloat(), resources.displayMetrics).toInt()

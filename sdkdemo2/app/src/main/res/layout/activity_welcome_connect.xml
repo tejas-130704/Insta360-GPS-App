@@ -5,19 +5,15 @@
     android:orientation="vertical"
     android:padding="20dp">
 
-    <Button
-        android:id="@+id/btn_back"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Back" />
-
     <TextView
         android:id="@+id/tv_greeting"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:textSize="22sp"
-        android:textStyle="bold" />
+        android:textStyle="bold"
+        android:gravity="center_horizontal"
+        android:textAlignment="center" />
 
     <Button
         android:id="@+id/btn_connect_wifi"
@@ -52,7 +48,9 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:text="Waiting for camera connection..." />
+        android:text="Waiting for camera connection..."
+        android:gravity="center_horizontal"
+        android:textAlignment="center" />
 
     <Space
         android:layout_width="match_parent"
