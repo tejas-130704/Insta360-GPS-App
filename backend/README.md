@@ -24,6 +24,7 @@ Use environment variables (Cloud Run/Secret Manager):
 - `TOKEN_EXPIRE_HOURS` - optional (default `48`)
 - `CORS_ORIGINS` - comma-separated origins or `*`
 - `STORE_METADATA_FILES` - `false` recommended on Cloud Run
+- `PROCESSING_API_KEY` - required for `/recordings/for-processing`
 
 Postgres example (Cloud SQL Unix socket):
 
@@ -61,7 +62,8 @@ gcloud run deploy survey360-backend \
   --add-cloudsql-instances <PROJECT_ID>:<REGION>:survey360-sql \
   --set-env-vars TOKEN_EXPIRE_HOURS=48,CORS_ORIGINS=*,STORE_METADATA_FILES=false \
   --set-env-vars DATABASE_URL='postgresql+psycopg://survey360_user:<STRONG_PASSWORD>@/survey360?host=/cloudsql/<PROJECT_ID>:<REGION>:survey360-sql' \
-  --set-env-vars SECRET_KEY='<LONG_RANDOM_SECRET>'
+  --set-env-vars SECRET_KEY='<LONG_RANDOM_SECRET>' \
+  --set-env-vars PROCESSING_API_KEY='<PROCESSING_API_KEY>'
 ```
 
 Get URL:

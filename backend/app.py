@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Optional
 
 import bcrypt
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.responses import JSONResponse
@@ -25,6 +25,7 @@ TOKEN_EXPIRE_HOURS = int(os.getenv("TOKEN_EXPIRE_HOURS", "48"))
 CORS_ORIGINS = os.getenv("CORS_ORIGINS", "*")
 DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{Path(__file__).resolve().parent / 'survey360.db'}")
 STORE_METADATA_FILES = os.getenv("STORE_METADATA_FILES", "true").lower() == "true"
+PROCESSING_API_KEY = os.getenv("PROCESSING_API_KEY", "")
 
 BASE_DIR = Path(__file__).resolve().parent
 STORAGE_DIR = BASE_DIR / "storage"
@@ -203,6 +204,26 @@ class UploadResponse(BaseModel):
     uploadedAt: str
 
 
+class ProcessingRecording(BaseModel):
+    recordingId: int
+    userId: int
+    surveyorName: str
+    areaName: str
+    district: str
+    pinCode: str
+    state: str
+    capturedAt: str
+    uploadedAt: str
+    remotePath: str
+    hasFile: bool
+    recordingLogicalName: Optional[str] = None
+    cameraFileName: Optional[str] = None
+    cameraFilePath: Optional[str] = None
+    gpsLatitude: Optional[float] = None
+    gpsLongitude: Optional[float] = None
+    gpsTrackJson: Optional[str] = None
+
+
 def db_session():
     db = SessionLocal()
     try:
@@ -242,6 +263,28 @@ def parse_optional_float(value: Optional[str]) -> Optional[float]:
         return float(value)
     except ValueError:
         return None
+
+
+def require_processing_api_key(
+    x_processing_api_key: Optional[str] = Header(default=None, alias="X-Processing-API-Key"),
+):
+    expected = (PROCESSING_API_KEY or "").strip()
+    if not expected:
+        raise HTTPException(status_code=500, detail="PROCESSING_API_KEY not configured")
+    provided = (x_processing_api_key or "").strip()
+    if not provided or provided != expected:
+        raise HTTPException(status_code=401, detail="Invalid processing API key")
+    return True
+
+
+def _camera_name_variants(name: str) -> set[str]:
+    raw = (name or "").strip()
+    if not raw:
+        return set()
+    if raw.lower().endswith(".insv"):
+        base = raw[:-5]
+        return {raw, base}
+    return {raw, f"{raw}.insv"}
 
 
 @asynccontextmanager
@@ -435,3 +478,54 @@ async def upload_recording(
         remotePath=recording.remote_path,
         uploadedAt=recording.uploaded_at.isoformat(),
     )
+
+
+@app.get("/recordings/for-processing", response_model=list[ProcessingRecording])
+def recordings_for_processing(
+    camera_file_names: str,
+    _ok: bool = Depends(require_processing_api_key),
+    db: Session = Depends(db_session),
+):
+    # Accept comma-separated list and allow optional ".insv" suffix.
+    requested = [p.strip() for p in (camera_file_names or "").split(",") if p.strip()]
+    if not requested:
+        raise HTTPException(status_code=400, detail="camera_file_names is required")
+
+    variants: set[str] = set()
+    for r in requested:
+        variants |= _camera_name_variants(r)
+    if not variants:
+        raise HTTPException(status_code=400, detail="camera_file_names is required")
+
+    rows = (
+        db.query(Recording)
+        .filter(Recording.camera_file_name.isnot(None))
+        .filter(Recording.camera_file_name.in_(sorted(variants)))
+        .order_by(Recording.uploaded_at.desc())
+        .all()
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail="No recordings found")
+
+    return [
+        ProcessingRecording(
+            recordingId=r.id,
+            userId=r.user_id,
+            surveyorName=r.surveyor_name,
+            areaName=r.area_name,
+            district=r.district,
+            pinCode=r.pin_code,
+            state=r.state,
+            capturedAt=r.captured_at.isoformat(),
+            uploadedAt=r.uploaded_at.isoformat(),
+            remotePath=r.remote_path,
+            hasFile=bool(r.has_file),
+            recordingLogicalName=r.recording_logical_name,
+            cameraFileName=r.camera_file_name,
+            cameraFilePath=r.camera_file_path,
+            gpsLatitude=r.gps_latitude,
+            gpsLongitude=r.gps_longitude,
+            gpsTrackJson=r.gps_track_json,
+        )
+        for r in rows
+    ]
