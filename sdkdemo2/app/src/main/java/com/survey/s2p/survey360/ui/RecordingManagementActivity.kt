@@ -16,6 +16,7 @@ import com.google.gson.Gson
 import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
+import retrofit2.HttpException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -160,7 +161,12 @@ class RecordingManagementActivity : BaseActivity<ActivityRecordingManagementBind
                 toast("Uploaded ${recording.fileName}")
                 refreshRecordings()
             }.onFailure {
-                toast("Upload failed: ${it.message}")
+                val msg = NetworkModule.errorMessage(it)
+                if (it is HttpException && it.code() == 401) {
+                    // Token is missing/expired/invalid; force re-login.
+                    SessionManager.clearSession()
+                }
+                toast("Upload failed: $msg")
             }
         }
     }

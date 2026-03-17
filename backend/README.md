@@ -21,7 +21,7 @@ Use environment variables (Cloud Run/Secret Manager):
 
 - `SECRET_KEY` - required in production
 - `DATABASE_URL` - Cloud SQL/Postgres URL
-- `TOKEN_EXPIRE_HOURS` - optional (default `24`)
+- `TOKEN_EXPIRE_HOURS` - optional (default `48`)
 - `CORS_ORIGINS` - comma-separated origins or `*`
 - `STORE_METADATA_FILES` - `false` recommended on Cloud Run
 
@@ -59,7 +59,7 @@ gcloud run deploy survey360-backend \
   --region <REGION> \
   --allow-unauthenticated \
   --add-cloudsql-instances <PROJECT_ID>:<REGION>:survey360-sql \
-  --set-env-vars TOKEN_EXPIRE_HOURS=24,CORS_ORIGINS=*,STORE_METADATA_FILES=false \
+  --set-env-vars TOKEN_EXPIRE_HOURS=48,CORS_ORIGINS=*,STORE_METADATA_FILES=false \
   --set-env-vars DATABASE_URL='postgresql+psycopg://survey360_user:<STRONG_PASSWORD>@/survey360?host=/cloudsql/<PROJECT_ID>:<REGION>:survey360-sql' \
   --set-env-vars SECRET_KEY='<LONG_RANDOM_SECRET>'
 ```

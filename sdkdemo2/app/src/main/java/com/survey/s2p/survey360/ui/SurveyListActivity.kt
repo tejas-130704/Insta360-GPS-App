@@ -11,6 +11,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.survey.s2p.base.BaseActivity
 import com.survey.s2p.base.BaseEvent
 import com.survey.s2p.databinding.ActivitySurveyListBinding
+import com.survey.s2p.survey360.core.ConnectivityUtils
 import com.survey.s2p.survey360.data.Survey360Database
 import com.survey.s2p.survey360.data.SurveyEntity
 import com.survey.s2p.survey360.core.SessionManager
@@ -28,6 +29,17 @@ class SurveyListActivity : BaseActivity<ActivitySurveyListBinding, ConnectViewMo
 
     override fun onResume() {
         super.onResume()
+        if (ConnectivityUtils.isInternetAvailable()) {
+            SessionManager.markOnlineNow()
+        } else if (SessionManager.shouldAutoLogoutDueToOffline(offlineHours = 48)) {
+            SessionManager.clearSession()
+            startActivity(
+                Intent(this, LoginActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            )
+            finish()
+            return
+        }
         checkPermissions()
         refreshSurveys()
     }

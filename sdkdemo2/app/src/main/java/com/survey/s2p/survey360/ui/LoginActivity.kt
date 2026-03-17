@@ -12,6 +12,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.survey.s2p.R
 import com.survey.s2p.databinding.ActivitySurveyLoginBinding
 import com.survey.s2p.ext.connectivityManager
+import com.survey.s2p.survey360.core.ConnectivityUtils
 import com.survey.s2p.survey360.core.SessionManager
 
 class LoginActivity : AppCompatActivity() {
@@ -28,6 +29,16 @@ class LoginActivity : AppCompatActivity() {
 
         // If we already have a valid session, skip login UI entirely.
         if (SessionManager.isLoggedIn()) {
+            if (ConnectivityUtils.isInternetAvailable()) {
+                SessionManager.markOnlineNow()
+            } else if (SessionManager.shouldAutoLogoutDueToOffline(offlineHours = 48)) {
+                SessionManager.clearSession()
+                // Continue to login screen.
+            } else {
+                goToHome()
+                finish()
+                return
+            }
             goToHome()
             finish()
             return

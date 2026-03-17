@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.responses import JSONResponse
 from jose import JWTError, jwt
+from jose.exceptions import ExpiredSignatureError
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, EmailStr
 from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, create_engine, text
@@ -20,7 +21,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, rela
 
 SECRET_KEY = os.getenv("SECRET_KEY", "change-me-in-production")
 ALGORITHM = "HS256"
-TOKEN_EXPIRE_HOURS = int(os.getenv("TOKEN_EXPIRE_HOURS", "24"))
+TOKEN_EXPIRE_HOURS = int(os.getenv("TOKEN_EXPIRE_HOURS", "48"))
 CORS_ORIGINS = os.getenv("CORS_ORIGINS", "*")
 DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{Path(__file__).resolve().parent / 'survey360.db'}")
 STORE_METADATA_FILES = os.getenv("STORE_METADATA_FILES", "true").lower() == "true"
@@ -216,9 +217,16 @@ def create_token(user_id: int) -> str:
 
 
 def get_user_from_token(token: str, db: Session) -> User:
+    token = (token or "").strip()
+    if not token:
+        raise HTTPException(status_code=401, detail="Missing token")
+    if token.lower().startswith("bearer "):
+        token = token[7:].strip()
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         user_id = int(payload["sub"])
+    except ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Token expired")
     except (JWTError, ValueError, KeyError):
         raise HTTPException(status_code=401, detail="Invalid token")
     user = db.get(User, user_id)
@@ -309,7 +317,7 @@ def login(request: AuthRequest, db: Session = Depends(db_session)):
 
 @app.post("/recordings/upload", response_model=UploadResponse)
 async def upload_recording(
-    token: str = Form(...),
+    token: Optional[str] = Form(default=None),
     surveyorName: str = Form(...),
     areaName: str = Form(...),
     district: str = Form(...),
@@ -327,7 +335,7 @@ async def upload_recording(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(auth_scheme),
 ):
     # Prefer explicit form token from app; if absent in future, accept Authorization bearer.
-    chosen_token = token
+    chosen_token = (token or "").strip()
     if not chosen_token and credentials:
         chosen_token = credentials.credentials
     user = get_user_from_token(chosen_token, db)
