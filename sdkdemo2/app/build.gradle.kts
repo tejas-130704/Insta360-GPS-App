@@ -51,12 +51,14 @@ android {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("release")
             buildConfigField("String", "SURVEY_API_BASE_URL", "\"$releaseApiBaseUrl\"")
+            buildConfigField("boolean", "ENABLE_FILTER_DEBUG_PANEL", "false")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
             )
         }
         debug {
             buildConfigField("String", "SURVEY_API_BASE_URL", "\"$debugApiBaseUrl\"")
+            buildConfigField("boolean", "ENABLE_FILTER_DEBUG_PANEL", "true")
         }
     }
 

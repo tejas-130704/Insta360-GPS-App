@@ -19,19 +19,28 @@ data class GpsPointSample(
 class LiveGpsTracker(
     private val onPoint: (GpsPointSample) -> Unit
 ) {
+    companion object {
+        private const val GPS_MAX_HZ = 50
+        private const val GPS_MIN_INTERVAL_MS = 1000L / GPS_MAX_HZ
+    }
+
     private val locationManager by lazy {
         InstaApp.instance.getSystemService(Context.LOCATION_SERVICE) as LocationManager
     }
 
     private var tracking = false
+    private var lastEmittedAtEpochMs = 0L
 
     private val listener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
+            val capturedAtEpochMs = location.time.takeIf { it > 0 } ?: System.currentTimeMillis()
+            if (capturedAtEpochMs - lastEmittedAtEpochMs < GPS_MIN_INTERVAL_MS) return
+            lastEmittedAtEpochMs = capturedAtEpochMs
             onPoint(
                 GpsPointSample(
                     latitude = location.latitude,
                     longitude = location.longitude,
-                    capturedAtEpochMs = location.time.takeIf { it > 0 } ?: System.currentTimeMillis()
+                    capturedAtEpochMs = capturedAtEpochMs
                 )
             )
         }
@@ -44,10 +53,11 @@ class LiveGpsTracker(
     fun start() {
         if (tracking || !hasLocationPermission()) return
         tracking = true
+        lastEmittedAtEpochMs = 0L
         kotlin.runCatching {
             locationManager.requestLocationUpdates(
                 LocationManager.GPS_PROVIDER,
-                500L,
+                GPS_MIN_INTERVAL_MS,
                 0f,
                 listener
             )
@@ -55,7 +65,7 @@ class LiveGpsTracker(
         kotlin.runCatching {
             locationManager.requestLocationUpdates(
                 LocationManager.NETWORK_PROVIDER,
-                500L,
+                GPS_MIN_INTERVAL_MS,
                 0f,
                 listener
             )

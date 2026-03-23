@@ -4,6 +4,8 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import androidx.lifecycle.lifecycleScope
+import com.survey.s2p.BuildConfig
+import com.arashivision.sdkcamera.camera.preview.GyroData
 import com.survey.s2p.base.BaseActivity
 import com.survey.s2p.base.BaseEvent
 import com.survey.s2p.base.EventStatus
@@ -11,11 +13,20 @@ import com.survey.s2p.databinding.ActivitySurveyDashboardBinding
 import com.survey.s2p.ext.instaCameraManager
 import com.survey.s2p.pref.Pref
 import com.survey.s2p.survey360.core.CameraReconnectHelper
+import com.survey.s2p.survey360.core.CameraImuTracker
+import com.survey.s2p.survey360.core.FilterDebugSettings
 import com.survey.s2p.survey360.core.GpsPointSample
 import com.survey.s2p.survey360.core.GpsUtils
+import com.survey.s2p.survey360.core.ImuKalmanFilter
+import com.survey.s2p.survey360.core.ImuSample
+import com.survey.s2p.survey360.core.ImuSensorType
+import com.survey.s2p.survey360.core.ImuSource
 import com.survey.s2p.survey360.core.LiveGpsTracker
+import com.survey.s2p.survey360.core.OnlineGpsFilter
+import com.survey.s2p.survey360.core.PhoneImuTracker
 import com.survey.s2p.survey360.data.RecordingEntity
 import com.survey.s2p.survey360.data.RecordingGpsPointEntity
+import com.survey.s2p.survey360.data.RecordingImuSampleEntity
 import com.survey.s2p.survey360.data.Survey360Database
 import com.survey.s2p.survey360.data.SurveyEntity
 import com.survey.s2p.ui.capture.CaptureEvent
@@ -28,9 +39,9 @@ import com.arashivision.sdkmedia.work.WorkUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.isActive
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -71,13 +82,44 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
     private var sdHasSpaceForRecording: Boolean = true
     private var timeLimitExceededForCurrentRecording: Boolean = false
     private val liveGpsPoints: MutableList<GpsPointSample> = mutableListOf()
+    private val liveImuSamples: MutableList<ImuSample> = mutableListOf()
+    private val lastImuEmitAtEpochMsByStream: MutableMap<String, Long> = mutableMapOf()
     private var latestGpsPoint: GpsPointSample? = null
+    private val gpsFilter = OnlineGpsFilter()
+    private val imuFilter = ImuKalmanFilter()
+    private var recordingDistanceMeters = 0.0
+    private var lastDistancePoint: GpsPointSample? = null
+    private var recordingStartedAtEpochMs: Long = 0L
+    private var recordingElapsedMs: Long = 0L
+    private var cameraGyroBaseCameraTsMs: Long? = null
+    private var cameraGyroBaseEpochMs: Long? = null
+    private var recordingStatsJob: Job? = null
+    private val phoneImuTracker by lazy {
+        PhoneImuTracker { sample ->
+            handleImuSample(sample)
+        }
+    }
+    private val cameraImuTracker by lazy {
+        CameraImuTracker { sample ->
+            handleImuSample(sample)
+        }
+    }
     private val gpsTracker by lazy {
         LiveGpsTracker { point ->
-            latestGpsPoint = point
-            liveGpsPoints.add(point)
-            runOnUiThread {
-                binding.tvLiveGps.text = "Live GPS: ${formatGps(point.latitude)}, ${formatGps(point.longitude)}"
+            val emitted = if (FilterDebugSettings.gpsFilterEnabled) gpsFilter.ingest(point) else listOf(point)
+            if (FilterDebugSettings.gpsFilterEnabled && emitted.isEmpty()) {
+                FilterDebugSettings.incGpsRejected()
+            }
+            if (emitted.isEmpty()) return@LiveGpsTracker
+            emitted.forEach { filteredPoint ->
+                FilterDebugSettings.incGpsAccepted()
+                latestGpsPoint = filteredPoint
+                liveGpsPoints.add(filteredPoint)
+                updateRecordingDistance(filteredPoint)
+                runOnUiThread {
+                    binding.tvLiveGps.text = "Live GPS: ${formatGps(filteredPoint.latitude)}, ${formatGps(filteredPoint.longitude)}"
+                    binding.tvRecordingDistance.text = "Distance: ${formatDistanceMeters(recordingDistanceMeters)}"
+                }
             }
         }
     }
@@ -88,6 +130,8 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
         /** Wait up to 150s after interrupt for user to reconnect; then try to fetch filename from camera. */
         private const val RECONNECT_WAIT_AFTER_INTERRUPT_MS = 150_000L
         private const val RECONNECT_POLL_INTERVAL_MS = 2_000L
+        private const val IMU_MAX_HZ = 50
+        private const val IMU_MIN_INTERVAL_MS = 1000L / IMU_MAX_HZ
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -116,6 +160,8 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
 
     override fun initView() {
         binding.capturePlayerView.setLifecycle(lifecycle)
+        maybeEnableFilterDebugEntry()
+        viewModel.setOnCameraGyroDataListener(::onCameraGyroData)
         // Use area name passed from the list immediately so we never show "Unknown survey"
         surveyAreaNameFromList?.let { binding.tvSurveyName.text = it }
         if (isPrimaryConnected()) {
@@ -318,11 +364,13 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
                         binding.tvRecordingState.text = "Recording: ON"
                         binding.tvRecordingState.setBackgroundColor(0x2200C853.toInt())
                         UiSoundManager.playStartRecording()
+                        startRecordingStatsTicker()
                 timeLimitExceededForCurrentRecording = false
                     }
                     CaptureEvent.CaptureStatus.RECORD_TIME -> {
                         if (event.recordTime > 0) {
                             lastRecordingDurationMs = event.recordTime
+                            recordingElapsedMs = event.recordTime
                             lastRecordTimeEventMs = System.currentTimeMillis()
                     if (!timeLimitExceededForCurrentRecording &&
                         lastRecordingDurationMs >= 15L * 60L * 1000L
@@ -378,6 +426,7 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
                         if (!recordingWasInterrupted) {
                             UiSoundManager.playStopRecording()
                         }
+                        stopRecordingStatsTicker(resetDisplay = true)
                         recordingWasInterrupted = false
                     }
                     CaptureEvent.CaptureStatus.ERROR -> {
@@ -391,6 +440,7 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
                         pendingRecordingRowId = null
                         binding.tvRecordingState.text = "Recording: ERROR"
                         binding.tvRecordingState.setBackgroundColor(0x22F44336.toInt())
+                        stopRecordingStatsTicker(resetDisplay = true)
                     }
                     else -> Unit
                 }
@@ -865,34 +915,230 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
 
     private fun startLiveGpsTracking() {
         liveGpsPoints.clear()
+        synchronized(liveImuSamples) {
+            liveImuSamples.clear()
+            lastImuEmitAtEpochMsByStream.clear()
+        }
         latestGpsPoint = null
+        lastDistancePoint = null
+        recordingDistanceMeters = 0.0
+        recordingElapsedMs = 0L
+        recordingStartedAtEpochMs = System.currentTimeMillis()
+        cameraGyroBaseCameraTsMs = null
+        cameraGyroBaseEpochMs = null
+        gpsFilter.reset()
+        imuFilter.reset()
+        FilterDebugSettings.resetCounters()
         binding.tvLiveGps.text = "Live GPS: waiting..."
+        binding.tvRecordingTime.text = "Time: 00:00"
+        binding.tvRecordingDistance.text = "Distance: 0.0 m"
         gpsTracker.start()
+        phoneImuTracker.start()
+        cameraImuTracker.start()
     }
 
     private fun stopLiveGpsTracking() {
+        gpsFilter.flush().forEach { point ->
+            latestGpsPoint = point
+            liveGpsPoints.add(point)
+            updateRecordingDistance(point)
+        }
         gpsTracker.stop()
+        phoneImuTracker.stop()
+        cameraImuTracker.stop()
+        if (!activeRecordingStarted) {
+            stopRecordingStatsTicker(resetDisplay = true)
+        }
     }
 
     private fun formatGps(value: Double): String = String.format(Locale.US, "%.6f", value)
 
+    private fun formatDistanceMeters(meters: Double): String {
+        return if (meters >= 500.0) {
+            String.format(Locale.US, "%.2f km", meters / 1000.0)
+        } else {
+            String.format(Locale.US, "%.1f m", meters)
+        }
+    }
+
+    private fun formatDuration(ms: Long): String {
+        val totalSec = (ms / 1000L).coerceAtLeast(0L)
+        val h = totalSec / 3600L
+        val m = (totalSec % 3600L) / 60L
+        val s = totalSec % 60L
+        return if (h > 0L) {
+            String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
+        } else {
+            String.format(Locale.US, "%02d:%02d", m, s)
+        }
+    }
+
+    private fun maybeEnableFilterDebugEntry() {
+        if (!BuildConfig.ENABLE_FILTER_DEBUG_PANEL) return
+        binding.tvLiveGps.setOnLongClickListener {
+            val intent = Intent("com.survey.s2p.survey360.action.FILTER_DEBUG")
+            intent.setPackage(packageName)
+            runCatching { startActivity(intent) }
+            true
+        }
+    }
+
+    private fun handleImuSample(sample: ImuSample) {
+        val streamKey = "${sample.source.name}:${sample.sensorType.name}"
+        val acceptedByRate = synchronized(liveImuSamples) {
+            val lastTs = lastImuEmitAtEpochMsByStream[streamKey]
+            if (lastTs != null && sample.capturedAtEpochMs - lastTs < IMU_MIN_INTERVAL_MS) {
+                false
+            } else {
+                lastImuEmitAtEpochMsByStream[streamKey] = sample.capturedAtEpochMs
+                true
+            }
+        }
+        if (!acceptedByRate) {
+            FilterDebugSettings.incImuRejected()
+            return
+        }
+        val accepted = if (FilterDebugSettings.imuFilterEnabled) {
+            imuFilter.filter(sample)
+        } else {
+            sample
+        }
+        FilterDebugSettings.incImuAccepted()
+        synchronized(liveImuSamples) {
+            liveImuSamples.add(accepted)
+        }
+    }
+
+    private fun onCameraGyroData(data: List<GyroData>) {
+        if (data.isEmpty()) return
+        for (item in data) {
+            val ts = normalizeCameraGyroTimestamp(item.timestamp)
+            cameraImuTracker.onCameraSample(item.gx, item.gy, item.gz, ts)
+            handleImuSample(
+                ImuSample(
+                    source = ImuSource.CAMERA,
+                    sensorType = ImuSensorType.ACCELEROMETER,
+                    x = item.ax,
+                    y = item.ay,
+                    z = item.az,
+                    capturedAtEpochMs = ts
+                )
+            )
+        }
+    }
+
+    private fun normalizeCameraGyroTimestamp(raw: Long): Long {
+        val now = System.currentTimeMillis()
+        if (raw <= 0L) return now
+
+        // If SDK already gives epoch-like timestamp, keep it.
+        if (raw in (now - 365L * 24L * 60L * 60L * 1000L)..(now + 24L * 60L * 60L * 1000L)) {
+            return raw
+        }
+
+        // SDK docs indicate timestamp is time after camera startup. Normalize to milliseconds.
+        var cameraRelativeMs = raw
+        if (cameraRelativeMs > 10_000_000_000_000L) {
+            cameraRelativeMs /= 1_000_000L // ns -> ms
+        } else if (cameraRelativeMs > 10_000_000_000L) {
+            cameraRelativeMs /= 1_000L // us -> ms
+        }
+
+        val baseCam = cameraGyroBaseCameraTsMs
+        val baseEpoch = cameraGyroBaseEpochMs
+        if (baseCam == null || baseEpoch == null) {
+            cameraGyroBaseCameraTsMs = cameraRelativeMs
+            cameraGyroBaseEpochMs = now
+            return now
+        }
+        return baseEpoch + (cameraRelativeMs - baseCam)
+    }
+    private fun startRecordingStatsTicker() {
+        recordingStatsJob?.cancel()
+        recordingStatsJob = lifecycleScope.launch {
+            while (isActive && activeRecordingStarted) {
+                val elapsed = if (recordingElapsedMs > 0L) {
+                    recordingElapsedMs
+                } else {
+                    System.currentTimeMillis() - recordingStartedAtEpochMs
+                }
+                binding.tvRecordingTime.text = "Time: ${formatDuration(elapsed)}"
+                binding.tvRecordingDistance.text = "Distance: ${formatDistanceMeters(recordingDistanceMeters)}"
+                delay(1000L)
+            }
+        }
+    }
+
+    private fun stopRecordingStatsTicker(resetDisplay: Boolean) {
+        recordingStatsJob?.cancel()
+        recordingStatsJob = null
+        if (resetDisplay) {
+            binding.tvRecordingTime.text = "Time: 00:00"
+            binding.tvRecordingDistance.text = "Distance: 0.0 m"
+        }
+    }
+
+    private fun updateRecordingDistance(point: GpsPointSample) {
+        val prev = lastDistancePoint
+        if (prev != null) {
+            val delta = haversineMeters(prev.latitude, prev.longitude, point.latitude, point.longitude)
+            if (delta in 0.0..150.0) {
+                recordingDistanceMeters += delta
+            }
+        }
+        lastDistancePoint = point
+    }
+
+    private fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val phi1 = Math.toRadians(lat1)
+        val phi2 = Math.toRadians(lat2)
+        val dPhi = Math.toRadians(lat2 - lat1)
+        val dLambda = Math.toRadians(lon2 - lon1)
+        val a = kotlin.math.sin(dPhi / 2.0) * kotlin.math.sin(dPhi / 2.0) +
+            kotlin.math.cos(phi1) * kotlin.math.cos(phi2) *
+            kotlin.math.sin(dLambda / 2.0) * kotlin.math.sin(dLambda / 2.0)
+        return 2.0 * 6371000.0 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1.0 - a))
+    }
+
     private fun persistLiveGpsTrack() {
         val recordingId = pendingRecordingRowId ?: return
-        if (liveGpsPoints.isEmpty()) return
         val pointsToSave = liveGpsPoints.toList()
+        val imuToSave = synchronized(liveImuSamples) { liveImuSamples.toList() }
         liveGpsPoints.clear()
+        synchronized(liveImuSamples) {
+            liveImuSamples.clear()
+        }
+        if (pointsToSave.isEmpty() && imuToSave.isEmpty()) return
         lifecycleScope.launch {
             val gpsDao = Survey360Database.get().recordingGpsPointDao()
-            gpsDao.insertAll(
-                pointsToSave.map {
-                    RecordingGpsPointEntity(
-                        recordingId = recordingId,
-                        latitude = it.latitude,
-                        longitude = it.longitude,
-                        capturedAtEpochMs = it.capturedAtEpochMs
-                    )
-                }
-            )
+            val imuDao = Survey360Database.get().recordingImuSampleDao()
+            if (pointsToSave.isNotEmpty()) {
+                gpsDao.insertAll(
+                    pointsToSave.map {
+                        RecordingGpsPointEntity(
+                            recordingId = recordingId,
+                            latitude = it.latitude,
+                            longitude = it.longitude,
+                            capturedAtEpochMs = it.capturedAtEpochMs
+                        )
+                    }
+                )
+            }
+            if (imuToSave.isNotEmpty()) {
+                imuDao.insertAll(
+                    imuToSave.map {
+                        RecordingImuSampleEntity(
+                            recordingId = recordingId,
+                            source = it.source.name,
+                            sensorType = it.sensorType.name,
+                            x = it.x,
+                            y = it.y,
+                            z = it.z,
+                            capturedAtEpochMs = it.capturedAtEpochMs
+                        )
+                    }
+                )
+            }
         }
     }
 
@@ -952,7 +1198,11 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
 
     override fun onDestroy() {
         reconnectJob?.cancel()
+        recordingStatsJob?.cancel()
+        viewModel.setOnCameraGyroDataListener(null)
         gpsTracker.stop()
+        phoneImuTracker.stop()
+        cameraImuTracker.stop()
         binding.capturePlayerView.destroy()
         super.onDestroy()
     }

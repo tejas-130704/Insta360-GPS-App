@@ -116,6 +116,34 @@
                 android:textSize="12sp" />
 
         </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/recording_stats_overlay"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:orientation="vertical"
+            android:padding="6dp"
+            android:layout_margin="6dp"
+            android:background="#66000000">
+
+            <TextView
+                android:id="@+id/tv_recording_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Time: 00:00"
+                android:textColor="@android:color/white"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tv_recording_distance"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Distance: 0.0 m"
+                android:textColor="@android:color/white"
+                android:textSize="12sp" />
+        </LinearLayout>
     </FrameLayout>
 
     <Button

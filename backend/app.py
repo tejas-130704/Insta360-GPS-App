@@ -2,12 +2,12 @@ import hashlib
 import json
 import os
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, UTC
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import bcrypt
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.responses import JSONResponse
@@ -19,6 +19,7 @@ from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Integer
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
 
+UTC = timezone.utc
 SECRET_KEY = os.getenv("SECRET_KEY", "change-me-in-production")
 ALGORITHM = "HS256"
 TOKEN_EXPIRE_HOURS = int(os.getenv("TOKEN_EXPIRE_HOURS", "48"))
@@ -26,6 +27,8 @@ CORS_ORIGINS = os.getenv("CORS_ORIGINS", "*")
 DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{Path(__file__).resolve().parent / 'survey360.db'}")
 STORE_METADATA_FILES = os.getenv("STORE_METADATA_FILES", "true").lower() == "true"
 PROCESSING_API_KEY = os.getenv("PROCESSING_API_KEY", "")
+MAX_MULTIPART_PART_SIZE_MB = int(os.getenv("MAX_MULTIPART_PART_SIZE_MB", "128"))
+MAX_MULTIPART_PART_SIZE_BYTES = MAX_MULTIPART_PART_SIZE_MB * 1024 * 1024
 
 BASE_DIR = Path(__file__).resolve().parent
 STORAGE_DIR = BASE_DIR / "storage"
@@ -91,6 +94,8 @@ class Recording(Base):
     gps_latitude: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     gps_longitude: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     gps_track_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    imu_track_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    imu_summary_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     user: Mapped[User] = relationship(back_populates="recordings")
 
 
@@ -100,6 +105,18 @@ class RecordingGpsPoint(Base):
     recording_id: Mapped[int] = mapped_column(ForeignKey("recordings.id"))
     latitude: Mapped[float] = mapped_column(Float)
     longitude: Mapped[float] = mapped_column(Float)
+    captured_at_epoch_ms: Mapped[int] = mapped_column(BigInteger)
+
+
+class RecordingImuSample(Base):
+    __tablename__ = "recording_imu_samples"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    recording_id: Mapped[int] = mapped_column(ForeignKey("recordings.id"))
+    source: Mapped[str] = mapped_column(String(32))
+    sensor_type: Mapped[str] = mapped_column(String(32))
+    x: Mapped[float] = mapped_column(Float)
+    y: Mapped[float] = mapped_column(Float)
+    z: Mapped[float] = mapped_column(Float)
     captured_at_epoch_ms: Mapped[int] = mapped_column(BigInteger)
 
 
@@ -131,6 +148,21 @@ def _ensure_runtime_schema():
             conn.execute(
                 text(
                     """
+                    ALTER TABLE recordings
+                    ADD COLUMN IF NOT EXISTS recording_logical_name VARCHAR(255),
+                    ADD COLUMN IF NOT EXISTS camera_file_name VARCHAR(255),
+                    ADD COLUMN IF NOT EXISTS camera_file_path VARCHAR(1024),
+                    ADD COLUMN IF NOT EXISTS gps_latitude DOUBLE PRECISION,
+                    ADD COLUMN IF NOT EXISTS gps_longitude DOUBLE PRECISION,
+                    ADD COLUMN IF NOT EXISTS gps_track_json TEXT,
+                    ADD COLUMN IF NOT EXISTS imu_track_json TEXT,
+                    ADD COLUMN IF NOT EXISTS imu_summary_json TEXT
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
                     CREATE TABLE IF NOT EXISTS recording_gps_points (
                         id SERIAL PRIMARY KEY,
                         recording_id INTEGER NOT NULL REFERENCES recordings(id),
@@ -146,6 +178,38 @@ def _ensure_runtime_schema():
                     """
                     ALTER TABLE recording_gps_points
                     ALTER COLUMN captured_at_epoch_ms TYPE BIGINT
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    CREATE TABLE IF NOT EXISTS recording_imu_samples (
+                        id SERIAL PRIMARY KEY,
+                        recording_id INTEGER NOT NULL REFERENCES recordings(id),
+                        source VARCHAR(32) NOT NULL,
+                        sensor_type VARCHAR(32) NOT NULL,
+                        x DOUBLE PRECISION NOT NULL,
+                        y DOUBLE PRECISION NOT NULL,
+                        z DOUBLE PRECISION NOT NULL,
+                        captured_at_epoch_ms BIGINT NOT NULL
+                    )
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    CREATE INDEX IF NOT EXISTS idx_recording_imu_samples_recording_id
+                    ON recording_imu_samples(recording_id)
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    CREATE INDEX IF NOT EXISTS idx_recording_imu_samples_ts
+                    ON recording_imu_samples(captured_at_epoch_ms)
                     """
                 )
             )
@@ -165,6 +229,10 @@ def _ensure_runtime_schema():
             alter_statements.append("ALTER TABLE recordings ADD COLUMN gps_longitude FLOAT")
         if "gps_track_json" not in cols:
             alter_statements.append("ALTER TABLE recordings ADD COLUMN gps_track_json TEXT")
+        if "imu_track_json" not in cols:
+            alter_statements.append("ALTER TABLE recordings ADD COLUMN imu_track_json TEXT")
+        if "imu_summary_json" not in cols:
+            alter_statements.append("ALTER TABLE recordings ADD COLUMN imu_summary_json TEXT")
         for stmt in alter_statements:
             conn.execute(text(stmt))
 
@@ -176,6 +244,23 @@ def _ensure_runtime_schema():
                     recording_id INTEGER NOT NULL,
                     latitude FLOAT NOT NULL,
                     longitude FLOAT NOT NULL,
+                    captured_at_epoch_ms BIGINT NOT NULL,
+                    FOREIGN KEY(recording_id) REFERENCES recordings (id)
+                )
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                CREATE TABLE IF NOT EXISTS recording_imu_samples (
+                    id INTEGER PRIMARY KEY,
+                    recording_id INTEGER NOT NULL,
+                    source VARCHAR(32) NOT NULL,
+                    sensor_type VARCHAR(32) NOT NULL,
+                    x FLOAT NOT NULL,
+                    y FLOAT NOT NULL,
+                    z FLOAT NOT NULL,
                     captured_at_epoch_ms BIGINT NOT NULL,
                     FOREIGN KEY(recording_id) REFERENCES recordings (id)
                 )
@@ -222,6 +307,8 @@ class ProcessingRecording(BaseModel):
     gpsLatitude: Optional[float] = None
     gpsLongitude: Optional[float] = None
     gpsTrackJson: Optional[str] = None
+    imuTrackJson: Optional[str] = None
+    imuSummaryJson: Optional[str] = None
 
 
 def db_session():
@@ -263,6 +350,44 @@ def parse_optional_float(value: Optional[str]) -> Optional[float]:
         return float(value)
     except ValueError:
         return None
+
+
+def parse_imu_track(imu_track_json: Optional[str]) -> list[dict[str, Any]]:
+    if not imu_track_json:
+        return []
+    try:
+        payload = json.loads(imu_track_json)
+    except Exception:
+        return []
+    if not isinstance(payload, list):
+        return []
+
+    samples: list[dict[str, Any]] = []
+    for item in payload:
+        if not isinstance(item, dict):
+            continue
+        source = str(item.get("source") or "").strip().upper()
+        sensor_type = str(item.get("sensorType") or "").strip().upper()
+        x = item.get("x")
+        y = item.get("y")
+        z = item.get("z")
+        ts = item.get("capturedAtEpochMs")
+        if not source or not sensor_type:
+            continue
+        try:
+            samples.append(
+                {
+                    "source": source,
+                    "sensor_type": sensor_type,
+                    "x": float(x),
+                    "y": float(y),
+                    "z": float(z),
+                    "captured_at_epoch_ms": int(ts),
+                }
+            )
+        except (TypeError, ValueError):
+            continue
+    return samples
 
 
 def require_processing_api_key(
@@ -360,23 +485,62 @@ def login(request: AuthRequest, db: Session = Depends(db_session)):
 
 @app.post("/recordings/upload", response_model=UploadResponse)
 async def upload_recording(
-    token: Optional[str] = Form(default=None),
-    surveyorName: str = Form(...),
-    areaName: str = Form(...),
-    district: str = Form(...),
-    pinCode: str = Form(...),
-    state: str = Form(...),
-    capturedAt: str = Form(...),
-    recordingLogicalName: Optional[str] = Form(default=None),
-    cameraFileName: Optional[str] = Form(default=None),
-    cameraFilePath: Optional[str] = Form(default=None),
-    gpsLatitude: Optional[str] = Form(default=None),
-    gpsLongitude: Optional[str] = Form(default=None),
-    gpsTrackJson: Optional[str] = Form(default=None),
-    file: Optional[UploadFile] = File(default=None),
+    request: Request,
     db: Session = Depends(db_session),
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(auth_scheme),
 ):
+    payload: dict[str, Any] = {}
+    file: Optional[UploadFile] = None
+    content_type = (request.headers.get("content-type") or "").lower()
+    if "application/json" in content_type:
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(status_code=400, detail="Invalid JSON body")
+        if isinstance(body, dict):
+            payload = body
+    else:
+        try:
+            form = await request.form(max_part_size=MAX_MULTIPART_PART_SIZE_BYTES)
+        except TypeError:
+            # Older Starlette versions don't expose max_part_size.
+            form = await request.form()
+        payload = dict(form)
+        maybe_file = payload.get("file")
+        if isinstance(maybe_file, UploadFile) or (
+            hasattr(maybe_file, "filename") and hasattr(maybe_file, "read")
+        ):
+            file = maybe_file
+
+    def get_required(name: str) -> str:
+        value = payload.get(name)
+        if value is None:
+            raise HTTPException(status_code=400, detail=f"{name}: Field required")
+        return str(value)
+
+    def get_optional(name: str) -> Optional[str]:
+        value = payload.get(name)
+        if value is None:
+            return None
+        value_str = str(value)
+        return value_str if value_str != "" else None
+
+    token = get_optional("token")
+    surveyorName = get_required("surveyorName")
+    areaName = get_required("areaName")
+    district = get_required("district")
+    pinCode = get_required("pinCode")
+    state = get_required("state")
+    capturedAt = get_required("capturedAt")
+    recordingLogicalName = get_optional("recordingLogicalName")
+    cameraFileName = get_optional("cameraFileName")
+    cameraFilePath = get_optional("cameraFilePath")
+    gpsLatitude = get_optional("gpsLatitude")
+    gpsLongitude = get_optional("gpsLongitude")
+    gpsTrackJson = get_optional("gpsTrackJson")
+    imuTrackJson = get_optional("imuTrackJson")
+    imuSummaryJson = get_optional("imuSummaryJson")
+
     # Prefer explicit form token from app; if absent in future, accept Authorization bearer.
     chosen_token = (token or "").strip()
     if not chosen_token and credentials:
@@ -412,6 +576,8 @@ async def upload_recording(
                     "gpsLatitude": gpsLatitude,
                     "gpsLongitude": gpsLongitude,
                     "gpsTrackJson": gpsTrackJson,
+                    "imuTrackJson": imuTrackJson,
+                    "imuSummaryJson": imuSummaryJson,
                 },
                 ensure_ascii=True,
                 indent=2,
@@ -443,6 +609,8 @@ async def upload_recording(
         gps_latitude=parse_optional_float(gpsLatitude),
         gps_longitude=parse_optional_float(gpsLongitude),
         gps_track_json=gpsTrackJson,
+        imu_track_json=imuTrackJson,
+        imu_summary_json=imuSummaryJson,
     )
     db.add(recording)
     db.commit()
@@ -471,6 +639,26 @@ async def upload_recording(
                 db.commit()
         except Exception:
             # Keep upload successful even if gps track parsing fails.
+            db.rollback()
+
+    if imuTrackJson:
+        try:
+            imu_samples = parse_imu_track(imuTrackJson)
+            for sample in imu_samples:
+                db.add(
+                    RecordingImuSample(
+                        recording_id=recording.id,
+                        source=sample["source"],
+                        sensor_type=sample["sensor_type"],
+                        x=sample["x"],
+                        y=sample["y"],
+                        z=sample["z"],
+                        captured_at_epoch_ms=sample["captured_at_epoch_ms"],
+                    )
+                )
+            db.commit()
+        except Exception:
+            # Keep upload successful even if imu parsing fails.
             db.rollback()
 
     return UploadResponse(
@@ -526,6 +714,8 @@ def recordings_for_processing(
             gpsLatitude=r.gps_latitude,
             gpsLongitude=r.gps_longitude,
             gpsTrackJson=r.gps_track_json,
+            imuTrackJson=r.imu_track_json,
+            imuSummaryJson=r.imu_summary_json,
         )
         for r in rows
     ]

@@ -20,6 +20,7 @@ import com.arashivision.sdkcamera.camera.callback.ILiveStatusListener
 import com.arashivision.sdkcamera.camera.callback.IPreviewStatusListener
 import com.arashivision.sdkcamera.camera.model.CaptureMode
 import com.arashivision.sdkcamera.camera.model.CaptureSetting
+import com.arashivision.sdkcamera.camera.preview.GyroData
 import com.arashivision.sdkmedia.params.RenderModel
 import com.arashivision.sdkmedia.player.capture.CaptureParamsBuilderV2
 import com.arashivision.sdkmedia.player.capture.InstaCapturePlayerView
@@ -51,6 +52,7 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
     private var isOpeningPreviewStream: Boolean = false
     private var initCaptureInProgress: Boolean = false
     private var needsReinitAfterDisconnect: Boolean = false
+    private var onCameraGyroDataListener: ((List<GyroData>) -> Unit)? = null
 
     lateinit var cameraOfflineData: CameraOfflineData
         private set
@@ -680,12 +682,21 @@ class CaptureViewModel : BaseViewModel(), IPreviewStatusListener, ICaptureStatus
         openPreviewStreamListener?.invoke(false)
     }
 
+    override fun onGyroData(data: List<GyroData>) {
+        onCameraGyroDataListener?.invoke(data)
+    }
+
     override fun onCleared() {
         isFetchingOptions = false
+        onCameraGyroDataListener = null
         instaCameraManager.setPreviewStatusChangedListener(null)
         instaCameraManager.setCaptureStatusListener(null)
         instaCameraManager.setCameraLockScreen(false)
         super.onCleared()
+    }
+
+    fun setOnCameraGyroDataListener(listener: ((List<GyroData>) -> Unit)?) {
+        onCameraGyroDataListener = listener
     }
 
     override fun onCaptureStarting() {

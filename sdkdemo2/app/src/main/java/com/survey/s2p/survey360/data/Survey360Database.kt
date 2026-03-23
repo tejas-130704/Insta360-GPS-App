@@ -3,19 +3,44 @@ package com.survey.s2p.survey360.data
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.survey.s2p.InstaApp
 
 @Database(
-    entities = [SurveyEntity::class, RecordingEntity::class, RecordingGpsPointEntity::class],
-    version = 3,
+    entities = [SurveyEntity::class, RecordingEntity::class, RecordingGpsPointEntity::class, RecordingImuSampleEntity::class],
+    version = 4,
     exportSchema = false
 )
 abstract class Survey360Database : RoomDatabase() {
     abstract fun surveyDao(): SurveyDao
     abstract fun recordingDao(): RecordingDao
     abstract fun recordingGpsPointDao(): RecordingGpsPointDao
+    abstract fun recordingImuSampleDao(): RecordingImuSampleDao
 
     companion object {
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS recording_imu_samples (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        recordingId INTEGER NOT NULL,
+                        source TEXT NOT NULL,
+                        sensorType TEXT NOT NULL,
+                        x REAL NOT NULL,
+                        y REAL NOT NULL,
+                        z REAL NOT NULL,
+                        capturedAtEpochMs INTEGER NOT NULL,
+                        FOREIGN KEY(recordingId) REFERENCES recordings(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_recording_imu_samples_recordingId ON recording_imu_samples(recordingId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_recording_imu_samples_capturedAtEpochMs ON recording_imu_samples(capturedAtEpochMs)")
+            }
+        }
+
         @Volatile
         private var instance: Survey360Database? = null
 
@@ -26,7 +51,7 @@ abstract class Survey360Database : RoomDatabase() {
                     Survey360Database::class.java,
                     "survey360.db"
                 )
-                    .fallbackToDestructiveMigration()
+                    .addMigrations(MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }

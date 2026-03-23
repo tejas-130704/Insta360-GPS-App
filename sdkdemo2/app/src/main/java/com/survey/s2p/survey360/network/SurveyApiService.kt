@@ -30,6 +30,8 @@ interface SurveyApiService {
         @Part("gpsLatitude") gpsLatitude: RequestBody?,
         @Part("gpsLongitude") gpsLongitude: RequestBody?,
         @Part("gpsTrackJson") gpsTrackJson: RequestBody?,
+        @Part("imuTrackJson") imuTrackJson: RequestBody?,
+        @Part("imuSummaryJson") imuSummaryJson: RequestBody?,
         @Part file: MultipartBody.Part?
     ): UploadResponse
 }

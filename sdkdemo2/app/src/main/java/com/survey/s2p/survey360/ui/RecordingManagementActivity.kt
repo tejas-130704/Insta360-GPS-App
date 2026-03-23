@@ -23,6 +23,7 @@ import java.util.Locale
 
 class RecordingManagementActivity : BaseActivity<ActivityRecordingManagementBinding, com.survey.s2p.base.BaseViewModel>() {
     private var surveyId: Long = -1
+    private val uploadingRecordingIds = mutableSetOf<Long>()
     private val adapter = RecordingAdapter(
         onUploadClicked = { uploadRecording(it) },
         onDeleteClicked = { deleteRecording(it) }
@@ -69,7 +70,7 @@ class RecordingManagementActivity : BaseActivity<ActivityRecordingManagementBind
     private fun refreshRecordings() {
         lifecycleScope.launch {
             val list = Survey360Database.get().recordingDao().getBySurvey(surveyId)
-            adapter.submit(list)
+            adapter.submit(list, uploadingRecordingIds)
             binding.tvEmpty.visibility = if (list.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
         }
     }
@@ -83,6 +84,7 @@ class RecordingManagementActivity : BaseActivity<ActivityRecordingManagementBind
 
     private fun uploadRecording(recording: RecordingEntity) {
         lifecycleScope.launch {
+            if (uploadingRecordingIds.contains(recording.id)) return@launch
             val cameraConnected = com.survey.s2p.ext.instaCameraManager.cameraConnectedType in arrayOf(
                 com.arashivision.sdkcamera.camera.InstaCameraManager.CONNECT_TYPE_WIFI,
                 com.arashivision.sdkcamera.camera.InstaCameraManager.CONNECT_TYPE_USB
@@ -114,6 +116,9 @@ class RecordingManagementActivity : BaseActivity<ActivityRecordingManagementBind
                 toast("Survey not found")
                 return@launch
             }
+            uploadingRecordingIds.add(recording.id)
+            refreshRecordings()
+            try {
             val capturedAt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
                 .format(Date(recording.capturedAtEpochMs))
             val gpsPoints = Survey360Database.get().recordingGpsPointDao().getByRecording(recording.id)
@@ -125,6 +130,26 @@ class RecordingManagementActivity : BaseActivity<ActivityRecordingManagementBind
                         "capturedAtEpochMs" to it.capturedAtEpochMs
                     )
                 }
+            ).toRequestBody("text/plain".toMediaTypeOrNull())
+            val imuPoints = Survey360Database.get().recordingImuSampleDao().getByRecording(recording.id)
+            val imuTrackJsonBody = Gson().toJson(
+                imuPoints.map {
+                    mapOf(
+                        "source" to it.source,
+                        "sensorType" to it.sensorType,
+                        "x" to it.x,
+                        "y" to it.y,
+                        "z" to it.z,
+                        "capturedAtEpochMs" to it.capturedAtEpochMs
+                    )
+                }
+            ).toRequestBody("text/plain".toMediaTypeOrNull())
+            val imuSummaryJsonBody = Gson().toJson(
+                mapOf(
+                    "totalSamples" to imuPoints.size,
+                    "phoneSamples" to imuPoints.count { it.source == "PHONE" },
+                    "cameraSamples" to imuPoints.count { it.source == "CAMERA" }
+                )
             ).toRequestBody("text/plain".toMediaTypeOrNull())
             val cameraFileNameBody = recording.cameraPath
                 ?.substringAfterLast('/')
@@ -152,6 +177,8 @@ class RecordingManagementActivity : BaseActivity<ActivityRecordingManagementBind
                     gpsLatitude = gpsLatBody,
                     gpsLongitude = gpsLngBody,
                     gpsTrackJson = gpsTrackJsonBody,
+                    imuTrackJson = imuTrackJsonBody,
+                    imuSummaryJson = imuSummaryJsonBody,
                     file = null
                 )
             }.onSuccess {
@@ -159,7 +186,6 @@ class RecordingManagementActivity : BaseActivity<ActivityRecordingManagementBind
                     recording.copy(uploaded = true, remotePath = it.remotePath)
                 )
                 toast("Uploaded ${recording.fileName}")
-                refreshRecordings()
             }.onFailure {
                 val msg = NetworkModule.errorMessage(it)
                 if (it is HttpException && it.code() == 401) {
@@ -167,6 +193,10 @@ class RecordingManagementActivity : BaseActivity<ActivityRecordingManagementBind
                     SessionManager.clearSession()
                 }
                 toast("Upload failed: $msg")
+            }
+            } finally {
+                uploadingRecordingIds.remove(recording.id)
+                refreshRecordings()
             }
         }
     }

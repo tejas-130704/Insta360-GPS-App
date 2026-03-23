@@ -1,6 +1,7 @@
 package com.survey.s2p.survey360.ui
 
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import com.survey.s2p.databinding.ItemRecordingBinding
@@ -14,11 +15,14 @@ class RecordingAdapter(
     private val onDeleteClicked: (RecordingEntity) -> Unit
 ) : RecyclerView.Adapter<RecordingAdapter.RecordingVH>() {
     private val data = mutableListOf<RecordingEntity>()
+    private val uploadingIds = mutableSetOf<Long>()
     private val dateFormat = SimpleDateFormat("dd MMM yyyy, HH:mm:ss", Locale.getDefault())
 
-    fun submit(list: List<RecordingEntity>) {
+    fun submit(list: List<RecordingEntity>, uploading: Set<Long> = emptySet()) {
         data.clear()
         data.addAll(list)
+        uploadingIds.clear()
+        uploadingIds.addAll(uploading)
         notifyDataSetChanged()
     }
 
@@ -45,8 +49,15 @@ class RecordingAdapter(
                 "GPS: unavailable"
             }
             binding.tvCaptureTime.text = "${dateFormat.format(Date(item.capturedAtEpochMs))}\n$gpsText"
-            binding.tvUploadStatus.text = if (item.uploaded) "Uploaded" else "Pending"
-            binding.btnUpload.isEnabled = !item.uploaded
+            val isUploading = uploadingIds.contains(item.id)
+            binding.tvUploadStatus.text = when {
+                isUploading -> "Uploading..."
+                item.uploaded -> "Uploaded"
+                else -> "Pending"
+            }
+            binding.pbUpload.visibility = if (isUploading) View.VISIBLE else View.GONE
+            binding.btnUpload.isEnabled = !item.uploaded && !isUploading
+            binding.btnDelete.isEnabled = !isUploading
             binding.btnUpload.setOnClickListener { onUploadClicked(item) }
             binding.btnDelete.setOnClickListener { onDeleteClicked(item) }
         }
