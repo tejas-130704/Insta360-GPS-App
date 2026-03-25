@@ -122,6 +122,7 @@ class RecordingManagementActivity : BaseActivity<ActivityRecordingManagementBind
             val capturedAt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
                 .format(Date(recording.capturedAtEpochMs))
             val gpsPoints = Survey360Database.get().recordingGpsPointDao().getByRecording(recording.id)
+            val gpsRawPoints = Survey360Database.get().recordingGpsPointRawDao().getByRecording(recording.id)
             val gpsTrackJsonBody = Gson().toJson(
                 gpsPoints.map {
                     mapOf(
@@ -131,6 +132,19 @@ class RecordingManagementActivity : BaseActivity<ActivityRecordingManagementBind
                     )
                 }
             ).toRequestBody("text/plain".toMediaTypeOrNull())
+            val gpsTrackRawJsonBody = if (gpsRawPoints.isNotEmpty()) {
+                Gson().toJson(
+                    gpsRawPoints.map {
+                        mapOf(
+                            "latitude" to it.latitude,
+                            "longitude" to it.longitude,
+                            "capturedAtEpochMs" to it.capturedAtEpochMs
+                        )
+                    }
+                ).toRequestBody("text/plain".toMediaTypeOrNull())
+            } else {
+                null
+            }
             val imuPoints = Survey360Database.get().recordingImuSampleDao().getByRecording(recording.id)
             val imuTrackJsonBody = Gson().toJson(
                 imuPoints.map {
@@ -177,6 +191,7 @@ class RecordingManagementActivity : BaseActivity<ActivityRecordingManagementBind
                     gpsLatitude = gpsLatBody,
                     gpsLongitude = gpsLngBody,
                     gpsTrackJson = gpsTrackJsonBody,
+                    gpsTrackRawJson = gpsTrackRawJsonBody,
                     imuTrackJson = imuTrackJsonBody,
                     imuSummaryJson = imuSummaryJsonBody,
                     file = null

@@ -1,0 +1,687 @@
+[
+  {
+    "textPayload": "2026-03-23 17:05:10.184 UTC [32]: [12919-1] db=,user= LOG:  checkpoint starting: time",
+    "insertId": "s=450c5542286546549633cba526897bc2;i=2c9bbf;b=d0eafc8853354265933d27fcaa16656b;m=1cb00666211;t=64db409908f1e;x=d25e1096f1c9d5f5-0@a1",
+    "resource": {
+      "type": "cloudsql_database",
+      "labels": {
+        "region": "asia-south1",
+        "project_id": "survey360-488820",
+        "database_id": "survey360-488820:survey360-sql"
+      }
+    },
+    "timestamp": "2026-03-23T17:05:10.184734Z",
+    "severity": "INFO",
+    "labels": {
+      "PROJECT_NUMBER": "1070292877816",
+      "LOG_BUCKET_NUM": "10",
+      "INSTANCE_UID": "15-e5b49b90-112c-4128-9e8c-ebf071071d4a",
+      "SOURCE_ID": "38663438626563306331303866666232e3b0c442"
+    },
+    "logName": "projects/survey360-488820/logs/cloudsql.googleapis.com%2Fpostgres.log",
+    "receiveTimestamp": "2026-03-23T17:05:42.467811152Z"
+  },
+  {
+    "textPayload": "2026-03-23 17:05:10.401 UTC [32]: [12920-1] db=,user= LOG:  checkpoint complete: wrote 3 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.206 s, sync=0.004 s, total=0.218 s; sync files=3, longest=0.003 s, average=0.002 s; distance=14 kB, estimate=1093 kB",
+    "insertId": "s=450c5542286546549633cba526897bc2;i=2c9bbf;b=d0eafc8853354265933d27fcaa16656b;m=1cb00666211;t=64db409908f1e;x=d25e1096f1c9d5f5-0@a2",
+    "resource": {
+      "type": "cloudsql_database",
+      "labels": {
+        "project_id": "survey360-488820",
+        "database_id": "survey360-488820:survey360-sql",
+        "region": "asia-south1"
+      }
+    },
+    "timestamp": "2026-03-23T17:05:10.402048Z",
+    "severity": "INFO",
+    "labels": {
+      "PROJECT_NUMBER": "1070292877816",
+      "INSTANCE_UID": "15-e5b49b90-112c-4128-9e8c-ebf071071d4a",
+      "SOURCE_ID": "38663438626563306331303866666232e3b0c442",
+      "LOG_BUCKET_NUM": "10"
+    },
+    "logName": "projects/survey360-488820/logs/cloudsql.googleapis.com%2Fpostgres.log",
+    "receiveTimestamp": "2026-03-23T17:05:42.467811152Z"
+  },
+  {
+    "insertId": "69c17321000d0d9be3a6f035",
+    "httpRequest": {
+      "requestMethod": "POST",
+      "requestUrl": "https://survey360-backend-yqczutb2mq-el.a.run.app/recordings/upload",
+      "requestSize": "2221",
+      "status": 200,
+      "responseSize": "215",
+      "userAgent": "curl/7.81.0",
+      "remoteIp": "2401:4900:1c44:a5a8:a99b:5233:fb26:6276",
+      "serverIp": "2600:1900:4242:200::",
+      "latency": "0.072208250s",
+      "protocol": "HTTP/1.1"
+    },
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "location": "asia-south1",
+        "configuration_name": "survey360-backend",
+        "revision_name": "survey360-backend-00015-4h2",
+        "project_id": "survey360-488820",
+        "service_name": "survey360-backend"
+      }
+    },
+    "timestamp": "2026-03-23T17:06:41.775037Z",
+    "severity": "INFO",
+    "labels": {
+      "instanceId": "00da6cd2c4af4d91331500be797aae8f7eaa7f46951da02b414530a33eb8bcb4e1ece27c5e3a6285048b62aa40d25a87a5e2ca45588034ec463605ed063e0e09c9b98a1b856ab7d916025e1900b3"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Frequests",
+    "trace": "projects/survey360-488820/traces/65e36efabb904310abf9e4aedd37903b",
+    "receiveTimestamp": "2026-03-23T17:06:41.860019481Z",
+    "spanId": "2d7118ce1721ce63",
+    "traceSampled": true
+  },
+  {
+    "textPayload": "INFO:     169.254.169.126:15984 - \"POST /recordings/upload HTTP/1.1\" 200 OK",
+    "insertId": "69c17321000d07b9ae5cafca",
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "service_name": "survey360-backend",
+        "project_id": "survey360-488820",
+        "revision_name": "survey360-backend-00015-4h2",
+        "location": "asia-south1",
+        "configuration_name": "survey360-backend"
+      }
+    },
+    "timestamp": "2026-03-23T17:06:41.853945Z",
+    "labels": {
+      "instanceId": "00da6cd2c4af4d91331500be797aae8f7eaa7f46951da02b414530a33eb8bcb4e1ece27c5e3a6285048b62aa40d25a87a5e2ca45588034ec463605ed063e0e09c9b98a1b856ab7d916025e1900b3"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Fstdout",
+    "receiveTimestamp": "2026-03-23T17:06:41.860973338Z"
+  },
+  {
+    "insertId": "69c1732400097c59aa5d4513",
+    "httpRequest": {
+      "requestMethod": "POST",
+      "requestUrl": "https://survey360-backend-yqczutb2mq-el.a.run.app/recordings/upload",
+      "requestSize": "2222",
+      "status": 200,
+      "responseSize": "215",
+      "userAgent": "curl/7.81.0",
+      "remoteIp": "2401:4900:1c44:a5a8:a99b:5233:fb26:6276",
+      "serverIp": "2600:1900:4241:200::",
+      "latency": "0.064479277s",
+      "protocol": "HTTP/1.1"
+    },
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "service_name": "survey360-backend",
+        "revision_name": "survey360-backend-00015-4h2",
+        "project_id": "survey360-488820",
+        "location": "asia-south1",
+        "configuration_name": "survey360-backend"
+      }
+    },
+    "timestamp": "2026-03-23T17:06:44.555373Z",
+    "severity": "INFO",
+    "labels": {
+      "instanceId": "00da6cd2c4af4d91331500be797aae8f7eaa7f46951da02b414530a33eb8bcb4e1ece27c5e3a6285048b62aa40d25a87a5e2ca45588034ec463605ed063e0e09c9b98a1b856ab7d916025e1900b3"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Frequests",
+    "trace": "projects/survey360-488820/traces/2ba0f5fb148edb5039c7c8885f656374",
+    "receiveTimestamp": "2026-03-23T17:06:44.856109062Z",
+    "spanId": "fcb5800d4cd8d471"
+  },
+  {
+    "textPayload": "INFO:     169.254.169.126:16000 - \"POST /recordings/upload HTTP/1.1\" 200 OK",
+    "insertId": "69c17324000977d23744474e",
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "configuration_name": "survey360-backend",
+        "location": "asia-south1",
+        "project_id": "survey360-488820",
+        "revision_name": "survey360-backend-00015-4h2",
+        "service_name": "survey360-backend"
+      }
+    },
+    "timestamp": "2026-03-23T17:06:44.620498Z",
+    "labels": {
+      "instanceId": "00da6cd2c4af4d91331500be797aae8f7eaa7f46951da02b414530a33eb8bcb4e1ece27c5e3a6285048b62aa40d25a87a5e2ca45588034ec463605ed063e0e09c9b98a1b856ab7d916025e1900b3"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Fstdout",
+    "receiveTimestamp": "2026-03-23T17:06:44.857116695Z"
+  },
+  {
+    "textPayload": "2026-03-23 17:06:49.615 UTC [1188563]: [1-1] db=,user= LOG:  automatic vacuum of table \"cloudsqladmin.public.heartbeat\": index scans: 0\npages: 0 removed, 1 remain, 1 scanned (100.00% of total)\ntuples: 60 removed, 1 remain, 0 are dead but not yet removable\nremovable cutoff: 401845, which was 0 XIDs old when operation ended\nnew relfrozenxid: 401844, which is 67 XIDs ahead of previous value\nindex scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed\nI/O timings: read: 0.000 ms, write: 0.000 ms\navg read rate: 0.000 MB/s, avg write rate: 33.820 MB/s\nbuffer usage: 47 hits, 0 misses, 1 dirtied\nWAL usage: 1 records, 1 full page images, 5413 bytes\nsystem usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",
+    "insertId": "s=450c5542286546549633cba526897bc2;i=2c9c65;b=d0eafc8853354265933d27fcaa16656b;m=1cb06539431;t=64db40f7dc13e;x=ce1ef9aad3b88b2c-0@a1",
+    "resource": {
+      "type": "cloudsql_database",
+      "labels": {
+        "region": "asia-south1",
+        "database_id": "survey360-488820:survey360-sql",
+        "project_id": "survey360-488820"
+      }
+    },
+    "timestamp": "2026-03-23T17:06:49.615678Z",
+    "severity": "INFO",
+    "labels": {
+      "SOURCE_ID": "38663438626563306331303866666232e3b0c442",
+      "INSTANCE_UID": "15-e5b49b90-112c-4128-9e8c-ebf071071d4a",
+      "LOG_BUCKET_NUM": "10",
+      "PROJECT_NUMBER": "1070292877816"
+    },
+    "logName": "projects/survey360-488820/logs/cloudsql.googleapis.com%2Fpostgres.log",
+    "receiveTimestamp": "2026-03-23T17:07:12.508359664Z"
+  },
+  {
+    "textPayload": "2026-03-23 17:06:49.618 UTC [1188563]: [2-1] db=,user= LOG:  automatic analyze of table \"cloudsqladmin.public.heartbeat\"\nI/O timings: read: 0.000 ms, write: 0.000 ms\navg read rate: 0.000 MB/s, avg write rate: 1.953 MB/s\nbuffer usage: 175 hits, 0 misses, 1 dirtied\nsystem usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s",
+    "insertId": "s=450c5542286546549633cba526897bc2;i=2c9c70;b=d0eafc8853354265933d27fcaa16656b;m=1cb0653a1c9;t=64db40f7dced6;x=ed5f8b23f4750a47-0@a1",
+    "resource": {
+      "type": "cloudsql_database",
+      "labels": {
+        "region": "asia-south1",
+        "project_id": "survey360-488820",
+        "database_id": "survey360-488820:survey360-sql"
+      }
+    },
+    "timestamp": "2026-03-23T17:06:49.619158Z",
+    "severity": "INFO",
+    "labels": {
+      "LOG_BUCKET_NUM": "10",
+      "SOURCE_ID": "38663438626563306331303866666232e3b0c442",
+      "INSTANCE_UID": "15-e5b49b90-112c-4128-9e8c-ebf071071d4a",
+      "PROJECT_NUMBER": "1070292877816"
+    },
+    "logName": "projects/survey360-488820/logs/cloudsql.googleapis.com%2Fpostgres.log",
+    "receiveTimestamp": "2026-03-23T17:08:05.384580233Z"
+  },
+  {
+    "insertId": "69c1738400009cd83ec10715",
+    "httpRequest": {
+      "requestMethod": "POST",
+      "requestUrl": "https://survey360-backend-yqczutb2mq-el.a.run.app/recordings/upload",
+      "requestSize": "2220",
+      "status": 200,
+      "responseSize": "215",
+      "userAgent": "curl/7.81.0",
+      "remoteIp": "2401:4900:1c44:a5a8:a99b:5233:fb26:6276",
+      "serverIp": "2600:1900:4245:200::",
+      "latency": "0.073627057s",
+      "protocol": "HTTP/1.1"
+    },
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "service_name": "survey360-backend",
+        "revision_name": "survey360-backend-00015-4h2",
+        "project_id": "survey360-488820",
+        "configuration_name": "survey360-backend",
+        "location": "asia-south1"
+      }
+    },
+    "timestamp": "2026-03-23T17:08:19.958482Z",
+    "severity": "INFO",
+    "labels": {
+      "instanceId": "00da6cd2c4af4d91331500be797aae8f7eaa7f46951da02b414530a33eb8bcb4e1ece27c5e3a6285048b62aa40d25a87a5e2ca45588034ec463605ed063e0e09c9b98a1b856ab7d916025e1900b3"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Frequests",
+    "trace": "projects/survey360-488820/traces/6332adce358e5d65fa6b7c05ec2c7d8a",
+    "receiveTimestamp": "2026-03-23T17:08:20.043956052Z",
+    "spanId": "5c57d60cfe3cf28a",
+    "traceSampled": true
+  },
+  {
+    "textPayload": "INFO:     169.254.169.126:6188 - \"POST /recordings/upload HTTP/1.1\" 200 OK",
+    "insertId": "69c173840000994a6b59e6b2",
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "service_name": "survey360-backend",
+        "location": "asia-south1",
+        "configuration_name": "survey360-backend",
+        "revision_name": "survey360-backend-00015-4h2",
+        "project_id": "survey360-488820"
+      }
+    },
+    "timestamp": "2026-03-23T17:08:20.039242Z",
+    "labels": {
+      "instanceId": "00da6cd2c4af4d91331500be797aae8f7eaa7f46951da02b414530a33eb8bcb4e1ece27c5e3a6285048b62aa40d25a87a5e2ca45588034ec463605ed063e0e09c9b98a1b856ab7d916025e1900b3"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Fstdout",
+    "receiveTimestamp": "2026-03-23T17:08:20.043086982Z"
+  },
+  {
+    "insertId": "69c17387000e024aec969181",
+    "httpRequest": {
+      "requestMethod": "POST",
+      "requestUrl": "https://survey360-backend-yqczutb2mq-el.a.run.app/recordings/upload",
+      "requestSize": "2222",
+      "status": 200,
+      "responseSize": "215",
+      "userAgent": "curl/7.81.0",
+      "remoteIp": "2401:4900:1c44:a5a8:a99b:5233:fb26:6276",
+      "serverIp": "2600:1900:4242:200::",
+      "latency": "0.070263092s",
+      "protocol": "HTTP/1.1"
+    },
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "service_name": "survey360-backend",
+        "project_id": "survey360-488820",
+        "revision_name": "survey360-backend-00015-4h2",
+        "configuration_name": "survey360-backend",
+        "location": "asia-south1"
+      }
+    },
+    "timestamp": "2026-03-23T17:08:23.845706Z",
+    "severity": "INFO",
+    "labels": {
+      "instanceId": "00da6cd2c4af4d91331500be797aae8f7eaa7f46951da02b414530a33eb8bcb4e1ece27c5e3a6285048b62aa40d25a87a5e2ca45588034ec463605ed063e0e09c9b98a1b856ab7d916025e1900b3"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Frequests",
+    "trace": "projects/survey360-488820/traces/f2949a698f706f4f338661aa5d2d9faf",
+    "receiveTimestamp": "2026-03-23T17:08:24.039583008Z",
+    "spanId": "689b7b7c8726ee23"
+  },
+  {
+    "textPayload": "INFO:     169.254.169.126:29178 - \"POST /recordings/upload HTTP/1.1\" 200 OK",
+    "insertId": "69c17387000dfc5179f289a5",
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "service_name": "survey360-backend",
+        "revision_name": "survey360-backend-00015-4h2",
+        "project_id": "survey360-488820",
+        "configuration_name": "survey360-backend",
+        "location": "asia-south1"
+      }
+    },
+    "timestamp": "2026-03-23T17:08:23.916561Z",
+    "labels": {
+      "instanceId": "00da6cd2c4af4d91331500be797aae8f7eaa7f46951da02b414530a33eb8bcb4e1ece27c5e3a6285048b62aa40d25a87a5e2ca45588034ec463605ed063e0e09c9b98a1b856ab7d916025e1900b3"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Fstdout",
+    "receiveTimestamp": "2026-03-23T17:08:24.040659438Z"
+  },
+  {
+    "insertId": "69c17389000ec79f61be2d09",
+    "httpRequest": {
+      "requestMethod": "POST",
+      "requestUrl": "https://survey360-backend-yqczutb2mq-el.a.run.app/recordings/upload",
+      "requestSize": "2246",
+      "status": 200,
+      "responseSize": "215",
+      "userAgent": "curl/7.81.0",
+      "remoteIp": "2401:4900:1c44:a5a8:a99b:5233:fb26:6276",
+      "serverIp": "2600:1900:4245:200::",
+      "latency": "0.069611565s",
+      "protocol": "HTTP/1.1"
+    },
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "configuration_name": "survey360-backend",
+        "location": "asia-south1",
+        "project_id": "survey360-488820",
+        "revision_name": "survey360-backend-00015-4h2",
+        "service_name": "survey360-backend"
+      }
+    },
+    "timestamp": "2026-03-23T17:08:25.897163Z",
+    "severity": "INFO",
+    "labels": {
+      "instanceId": "00da6cd2c4af4d91331500be797aae8f7eaa7f46951da02b414530a33eb8bcb4e1ece27c5e3a6285048b62aa40d25a87a5e2ca45588034ec463605ed063e0e09c9b98a1b856ab7d916025e1900b3"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Frequests",
+    "trace": "projects/survey360-488820/traces/a5f604cedf798d6bf383745196c9255f",
+    "receiveTimestamp": "2026-03-23T17:08:26.038975377Z",
+    "spanId": "66ad3c56d1218fe8"
+  },
+  {
+    "textPayload": "INFO:     169.254.169.126:29180 - \"POST /recordings/upload HTTP/1.1\" 200 OK",
+    "insertId": "69c17389000ec3a077a1d425",
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "service_name": "survey360-backend",
+        "location": "asia-south1",
+        "configuration_name": "survey360-backend",
+        "revision_name": "survey360-backend-00015-4h2",
+        "project_id": "survey360-488820"
+      }
+    },
+    "timestamp": "2026-03-23T17:08:25.967584Z",
+    "labels": {
+      "instanceId": "00da6cd2c4af4d91331500be797aae8f7eaa7f46951da02b414530a33eb8bcb4e1ece27c5e3a6285048b62aa40d25a87a5e2ca45588034ec463605ed063e0e09c9b98a1b856ab7d916025e1900b3"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Fstdout",
+    "receiveTimestamp": "2026-03-23T17:08:26.037013082Z"
+  },
+  {
+    "insertId": "69c1738b000a976fccf2f5d5",
+    "httpRequest": {
+      "requestMethod": "POST",
+      "requestUrl": "https://survey360-backend-yqczutb2mq-el.a.run.app/recordings/upload",
+      "requestSize": "2221",
+      "status": 200,
+      "responseSize": "215",
+      "userAgent": "curl/7.81.0",
+      "remoteIp": "2401:4900:1c44:a5a8:a99b:5233:fb26:6276",
+      "serverIp": "2600:1900:4241:200::",
+      "latency": "0.064294924s",
+      "protocol": "HTTP/1.1"
+    },
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "project_id": "survey360-488820",
+        "revision_name": "survey360-backend-00015-4h2",
+        "location": "asia-south1",
+        "configuration_name": "survey360-backend",
+        "service_name": "survey360-backend"
+      }
+    },
+    "timestamp": "2026-03-23T17:08:27.628077Z",
+    "severity": "INFO",
+    "labels": {
+      "instanceId": "00da6cd2c4af4d91331500be797aae8f7eaa7f46951da02b414530a33eb8bcb4e1ece27c5e3a6285048b62aa40d25a87a5e2ca45588034ec463605ed063e0e09c9b98a1b856ab7d916025e1900b3"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Frequests",
+    "trace": "projects/survey360-488820/traces/1a65ecfcdcd6d3681b9cb7ffa44f8a5e",
+    "receiveTimestamp": "2026-03-23T17:08:27.704393550Z",
+    "spanId": "2ac749786ac49053"
+  },
+  {
+    "textPayload": "INFO:     169.254.169.126:29194 - \"POST /recordings/upload HTTP/1.1\" 200 OK",
+    "insertId": "69c1738b000a91ecccab4afe",
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "revision_name": "survey360-backend-00015-4h2",
+        "project_id": "survey360-488820",
+        "location": "asia-south1",
+        "configuration_name": "survey360-backend",
+        "service_name": "survey360-backend"
+      }
+    },
+    "timestamp": "2026-03-23T17:08:27.692716Z",
+    "labels": {
+      "instanceId": "00da6cd2c4af4d91331500be797aae8f7eaa7f46951da02b414530a33eb8bcb4e1ece27c5e3a6285048b62aa40d25a87a5e2ca45588034ec463605ed063e0e09c9b98a1b856ab7d916025e1900b3"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Fstdout",
+    "receiveTimestamp": "2026-03-23T17:08:27.703282598Z"
+  },
+  {
+    "insertId": "69c1738d0001c7ebdd7ff722",
+    "httpRequest": {
+      "requestMethod": "POST",
+      "requestUrl": "https://survey360-backend-yqczutb2mq-el.a.run.app/recordings/upload",
+      "requestSize": "2220",
+      "status": 200,
+      "responseSize": "215",
+      "userAgent": "curl/7.81.0",
+      "remoteIp": "2401:4900:1c44:a5a8:a99b:5233:fb26:6276",
+      "serverIp": "2600:1900:4243:200::",
+      "latency": "0.072653163s",
+      "protocol": "HTTP/1.1"
+    },
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "service_name": "survey360-backend",
+        "location": "asia-south1",
+        "configuration_name": "survey360-backend",
+        "project_id": "survey360-488820",
+        "revision_name": "survey360-backend-00015-4h2"
+      }
+    },
+    "timestamp": "2026-03-23T17:08:29.042313Z",
+    "severity": "INFO",
+    "labels": {
+      "instanceId": "00da6cd2c4af4d91331500be797aae8f7eaa7f46951da02b414530a33eb8bcb4e1ece27c5e3a6285048b62aa40d25a87a5e2ca45588034ec463605ed063e0e09c9b98a1b856ab7d916025e1900b3"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Frequests",
+    "trace": "projects/survey360-488820/traces/779f5bac0a6c5bccdf2e919ea548c015",
+    "receiveTimestamp": "2026-03-23T17:08:29.367319274Z",
+    "spanId": "28acb055dc6826e9"
+  },
+  {
+    "textPayload": "INFO:     169.254.169.126:29210 - \"POST /recordings/upload HTTP/1.1\" 200 OK",
+    "insertId": "69c1738d0001c213a84505d7",
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "service_name": "survey360-backend",
+        "revision_name": "survey360-backend-00015-4h2",
+        "project_id": "survey360-488820",
+        "location": "asia-south1",
+        "configuration_name": "survey360-backend"
+      }
+    },
+    "timestamp": "2026-03-23T17:08:29.115219Z",
+    "labels": {
+      "instanceId": "00da6cd2c4af4d91331500be797aae8f7eaa7f46951da02b414530a33eb8bcb4e1ece27c5e3a6285048b62aa40d25a87a5e2ca45588034ec463605ed063e0e09c9b98a1b856ab7d916025e1900b3"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Fstdout",
+    "receiveTimestamp": "2026-03-23T17:08:29.369264291Z"
+  },
+  {
+    "insertId": "69c173af00034a3eeb29eafa",
+    "httpRequest": {
+      "requestMethod": "POST",
+      "requestUrl": "https://survey360-backend-yqczutb2mq-el.a.run.app/recordings/upload",
+      "requestSize": "2221",
+      "status": 200,
+      "responseSize": "215",
+      "userAgent": "curl/7.81.0",
+      "remoteIp": "2401:4900:1c44:a5a8:a99b:5233:fb26:6276",
+      "serverIp": "2600:1900:4242:200::",
+      "latency": "0.070184723s",
+      "protocol": "HTTP/1.1"
+    },
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "configuration_name": "survey360-backend",
+        "location": "asia-south1",
+        "revision_name": "survey360-backend-00015-4h2",
+        "project_id": "survey360-488820",
+        "service_name": "survey360-backend"
+      }
+    },
+    "timestamp": "2026-03-23T17:09:03.136047Z",
+    "severity": "INFO",
+    "labels": {
+      "instanceId": "00da6cd2c4af4d91331500be797aae8f7eaa7f46951da02b414530a33eb8bcb4e1ece27c5e3a6285048b62aa40d25a87a5e2ca45588034ec463605ed063e0e09c9b98a1b856ab7d916025e1900b3"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Frequests",
+    "trace": "projects/survey360-488820/traces/d7b236080de52240cd8c511b83f6eb60",
+    "receiveTimestamp": "2026-03-23T17:09:03.223125675Z",
+    "spanId": "cd7b3ad8652d88e4",
+    "traceSampled": true
+  },
+  {
+    "textPayload": "INFO:     169.254.169.126:57478 - \"POST /recordings/upload HTTP/1.1\" 200 OK",
+    "insertId": "69c173af00034663ebdea7fd",
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "service_name": "survey360-backend",
+        "project_id": "survey360-488820",
+        "revision_name": "survey360-backend-00015-4h2",
+        "location": "asia-south1",
+        "configuration_name": "survey360-backend"
+      }
+    },
+    "timestamp": "2026-03-23T17:09:03.214627Z",
+    "labels": {
+      "instanceId": "00da6cd2c4af4d91331500be797aae8f7eaa7f46951da02b414530a33eb8bcb4e1ece27c5e3a6285048b62aa40d25a87a5e2ca45588034ec463605ed063e0e09c9b98a1b856ab7d916025e1900b3"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Fstdout",
+    "receiveTimestamp": "2026-03-23T17:09:03.217990520Z"
+  },
+  {
+    "insertId": "69c173b1000063a368af45cd",
+    "httpRequest": {
+      "requestMethod": "POST",
+      "requestUrl": "https://survey360-backend-yqczutb2mq-el.a.run.app/recordings/upload",
+      "requestSize": "2221",
+      "status": 200,
+      "responseSize": "215",
+      "userAgent": "curl/7.81.0",
+      "remoteIp": "2401:4900:1c44:a5a8:a99b:5233:fb26:6276",
+      "serverIp": "2600:1900:4243:200::",
+      "latency": "0.065226491s",
+      "protocol": "HTTP/1.1"
+    },
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "configuration_name": "survey360-backend",
+        "location": "asia-south1",
+        "project_id": "survey360-488820",
+        "revision_name": "survey360-backend-00015-4h2",
+        "service_name": "survey360-backend"
+      }
+    },
+    "timestamp": "2026-03-23T17:09:04.958053Z",
+    "severity": "INFO",
+    "labels": {
+      "instanceId": "00da6cd2c4af4d91331500be797aae8f7eaa7f46951da02b414530a33eb8bcb4e1ece27c5e3a6285048b62aa40d25a87a5e2ca45588034ec463605ed063e0e09c9b98a1b856ab7d916025e1900b3"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Frequests",
+    "trace": "projects/survey360-488820/traces/103d2047d6716c80bf76f15afcbbf39f",
+    "receiveTimestamp": "2026-03-23T17:09:05.216961445Z",
+    "spanId": "868d3893b551c3c5"
+  },
+  {
+    "textPayload": "INFO:     169.254.169.126:57488 - \"POST /recordings/upload HTTP/1.1\" 200 OK",
+    "insertId": "69c173b10000604437c6366e",
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "service_name": "survey360-backend",
+        "configuration_name": "survey360-backend",
+        "location": "asia-south1",
+        "project_id": "survey360-488820",
+        "revision_name": "survey360-backend-00015-4h2"
+      }
+    },
+    "timestamp": "2026-03-23T17:09:05.024644Z",
+    "labels": {
+      "instanceId": "00da6cd2c4af4d91331500be797aae8f7eaa7f46951da02b414530a33eb8bcb4e1ece27c5e3a6285048b62aa40d25a87a5e2ca45588034ec463605ed063e0e09c9b98a1b856ab7d916025e1900b3"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Fstdout",
+    "receiveTimestamp": "2026-03-23T17:09:05.216321576Z"
+  },
+  {
+    "insertId": "69c173b2000bbcb449f50dd1",
+    "httpRequest": {
+      "requestMethod": "POST",
+      "requestUrl": "https://survey360-backend-yqczutb2mq-el.a.run.app/recordings/upload",
+      "requestSize": "2222",
+      "status": 200,
+      "responseSize": "215",
+      "userAgent": "curl/7.81.0",
+      "remoteIp": "2401:4900:1c44:a5a8:a99b:5233:fb26:6276",
+      "serverIp": "2600:1900:4245:200::",
+      "latency": "0.083504570s",
+      "protocol": "HTTP/1.1"
+    },
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "service_name": "survey360-backend",
+        "configuration_name": "survey360-backend",
+        "location": "asia-south1",
+        "project_id": "survey360-488820",
+        "revision_name": "survey360-backend-00015-4h2"
+      }
+    },
+    "timestamp": "2026-03-23T17:09:06.683476Z",
+    "severity": "INFO",
+    "labels": {
+      "instanceId": "00da6cd2c4af4d91331500be797aae8f7eaa7f46951da02b414530a33eb8bcb4e1ece27c5e3a6285048b62aa40d25a87a5e2ca45588034ec463605ed063e0e09c9b98a1b856ab7d916025e1900b3"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Frequests",
+    "trace": "projects/survey360-488820/traces/76d88449a9d1afbb0ace6ce186bc94a4",
+    "receiveTimestamp": "2026-03-23T17:09:06.882789561Z",
+    "spanId": "ede843ebc37bfe88"
+  },
+  {
+    "textPayload": "INFO:     169.254.169.126:57490 - \"POST /recordings/upload HTTP/1.1\" 200 OK",
+    "insertId": "69c173b2000bb82849f70e77",
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "project_id": "survey360-488820",
+        "revision_name": "survey360-backend-00015-4h2",
+        "configuration_name": "survey360-backend",
+        "location": "asia-south1",
+        "service_name": "survey360-backend"
+      }
+    },
+    "timestamp": "2026-03-23T17:09:06.768040Z",
+    "labels": {
+      "instanceId": "00da6cd2c4af4d91331500be797aae8f7eaa7f46951da02b414530a33eb8bcb4e1ece27c5e3a6285048b62aa40d25a87a5e2ca45588034ec463605ed063e0e09c9b98a1b856ab7d916025e1900b3"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Fstdout",
+    "receiveTimestamp": "2026-03-23T17:09:06.883241220Z"
+  },
+  {
+    "insertId": "69c173b40007274cabdf2592",
+    "httpRequest": {
+      "requestMethod": "POST",
+      "requestUrl": "https://survey360-backend-yqczutb2mq-el.a.run.app/recordings/upload",
+      "requestSize": "2221",
+      "status": 200,
+      "responseSize": "215",
+      "userAgent": "curl/7.81.0",
+      "remoteIp": "2401:4900:1c44:a5a8:a99b:5233:fb26:6276",
+      "serverIp": "2600:1901:81d5:200::",
+      "latency": "0.074192719s",
+      "protocol": "HTTP/1.1"
+    },
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "location": "asia-south1",
+        "configuration_name": "survey360-backend",
+        "revision_name": "survey360-backend-00015-4h2",
+        "project_id": "survey360-488820",
+        "service_name": "survey360-backend"
+      }
+    },
+    "timestamp": "2026-03-23T17:09:08.392799Z",
+    "severity": "INFO",
+    "labels": {
+      "instanceId": "00da6cd2c4af4d91331500be797aae8f7eaa7f46951da02b414530a33eb8bcb4e1ece27c5e3a6285048b62aa40d25a87a5e2ca45588034ec463605ed063e0e09c9b98a1b856ab7d916025e1900b3"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Frequests",
+    "trace": "projects/survey360-488820/traces/9db6fdb3640e19802b521a9a0e4db520",
+    "receiveTimestamp": "2026-03-23T17:09:08.548103389Z",
+    "spanId": "7411cd7c66469b89"
+  },
+  {
+    "textPayload": "INFO:     169.254.169.126:57504 - \"POST /recordings/upload HTTP/1.1\" 200 OK",
+    "insertId": "69c173b4000723330d34e721",
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "service_name": "survey360-backend",
+        "configuration_name": "survey360-backend",
+        "location": "asia-south1",
+        "revision_name": "survey360-backend-00015-4h2",
+        "project_id": "survey360-488820"
+      }
+    },
+    "timestamp": "2026-03-23T17:09:08.467763Z",
+    "labels": {
+      "instanceId": "00da6cd2c4af4d91331500be797aae8f7eaa7f46951da02b414530a33eb8bcb4e1ece27c5e3a6285048b62aa40d25a87a5e2ca45588034ec463605ed063e0e09c9b98a1b856ab7d916025e1900b3"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Fstdout",
+    "receiveTimestamp": "2026-03-23T17:09:08.547412041Z"
+  }
+]

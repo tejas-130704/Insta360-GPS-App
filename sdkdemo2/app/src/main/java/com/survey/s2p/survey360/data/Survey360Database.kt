@@ -8,17 +8,44 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.survey.s2p.InstaApp
 
 @Database(
-    entities = [SurveyEntity::class, RecordingEntity::class, RecordingGpsPointEntity::class, RecordingImuSampleEntity::class],
-    version = 4,
+    entities = [
+        SurveyEntity::class,
+        RecordingEntity::class,
+        RecordingGpsPointEntity::class,
+        RecordingGpsPointRawEntity::class,
+        RecordingImuSampleEntity::class
+    ],
+    version = 5,
     exportSchema = false
 )
 abstract class Survey360Database : RoomDatabase() {
     abstract fun surveyDao(): SurveyDao
     abstract fun recordingDao(): RecordingDao
     abstract fun recordingGpsPointDao(): RecordingGpsPointDao
+    abstract fun recordingGpsPointRawDao(): RecordingGpsPointRawDao
     abstract fun recordingImuSampleDao(): RecordingImuSampleDao
 
     companion object {
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS recording_gps_points_raw (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        recordingId INTEGER NOT NULL,
+                        latitude REAL NOT NULL,
+                        longitude REAL NOT NULL,
+                        capturedAtEpochMs INTEGER NOT NULL,
+                        FOREIGN KEY(recordingId) REFERENCES recordings(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_recording_gps_points_raw_recordingId ON recording_gps_points_raw(recordingId)"
+                )
+            }
+        }
+
         private val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -51,7 +78,7 @@ abstract class Survey360Database : RoomDatabase() {
                     Survey360Database::class.java,
                     "survey360.db"
                 )
-                    .addMigrations(MIGRATION_3_4)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { instance = it }
             }

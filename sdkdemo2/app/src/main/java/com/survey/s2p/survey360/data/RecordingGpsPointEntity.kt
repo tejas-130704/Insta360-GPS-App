@@ -5,6 +5,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
+/** Filtered GPS samples (after [com.survey.s2p.survey360.core.OnlineGpsFilter]). */
 @Entity(
     tableName = "recording_gps_points",
     foreignKeys = [

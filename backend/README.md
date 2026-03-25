@@ -18,11 +18,16 @@ Default local DB is SQLite (`survey360.db`).
 ## Current upload behavior (important for app compatibility)
 
 - `POST /recordings/upload` accepts `multipart/form-data` and JSON body.
-- App flow uses multipart text parts (`gpsTrackJson`, `imuTrackJson`, `imuSummaryJson`) and optional `file`.
+- App flow uses multipart text parts (`gpsTrackJson` = **filtered** track, optional `gpsTrackRawJson` = **raw** device samples, `imuTrackJson`, `imuSummaryJson`) and optional `file`.
 - `capturedAt` must be formatted as `YYYY-MM-DD HH:MM:SS`.
 - Upload can be metadata-only (`file = null`), which is required for current Android workflow.
 - Multipart max part size is controlled by `MAX_MULTIPART_PART_SIZE_MB` (default `128`).
 - Auth token can be sent as form field `token` (current app), or Authorization bearer token.
+- Optional `clientUploadId` can be sent by app/client to stamp each upload with a stable identifier.
+- Upload response now includes DB proof hints:
+  - `databaseEngine`
+  - `connectedDatabaseName`
+  - `databaseTxId` (Postgres transaction id when available)
 
 ## Runtime schema updates
 
@@ -36,13 +41,18 @@ On startup, the backend runs runtime-safe schema updates:
   - `camera_file_path`
   - `gps_latitude`
   - `gps_longitude`
-  - `gps_track_json`
+  - `gps_track_json` (filtered GPS JSON, same semantics as before)
+  - `gps_track_raw_json` (optional raw GPS JSON from older unfiltered samples)
   - `imu_track_json`
   - `imu_summary_json`
 - Ensures tables/indexes exist:
-  - `recording_gps_points`
+  - `recording_gps_points` (one row per **filtered** GPS sample)
+  - `recording_gps_points_raw` (one row per **raw** GPS sample)
   - `recording_imu_samples`
   - IMU indexes on `recording_id` and `captured_at_epoch_ms`
+  - Index on `recording_gps_points_raw(recording_id)`
+
+`GET /recordings/for-processing` returns both `gpsTrackJson` (filtered) and `gpsTrackRawJson` (raw) when present.
 
 This keeps existing data and old workflow intact while enabling new IMU fields.
 
@@ -57,6 +67,8 @@ Use environment variables (Cloud Run / Secret Manager):
 - `STORE_METADATA_FILES` - recommended `false` on Cloud Run
 - `PROCESSING_API_KEY` - required for `/recordings/for-processing`
 - `MAX_MULTIPART_PART_SIZE_MB` - multipart per-part limit, default `128`
+- `ALLOW_SQLITE_IN_CLOUD_RUN` - optional emergency override (`true`/`false`, default `false`); keep `false` in production
+- `EXPECTED_DATABASE_NAME` - optional safety check (recommended `survey360`); backend fails startup if connected DB name differs
 
 Postgres example (Cloud SQL Unix socket):
 
@@ -66,18 +78,104 @@ postgresql+psycopg://USER:PASSWORD@/DB_NAME?host=/cloudsql/PROJECT:REGION:INSTAN
 
 If password contains special URL characters (`@`, `#`, `/`, etc.), percent-encode them (`@` -> `%40`, `#` -> `%23`).
 
+### Important safety behavior
+
+- On Cloud Run, backend now **fails fast** if `DATABASE_URL` is missing.
+- On Cloud Run, backend also **refuses SQLite** by default (to prevent writing data to container-local ephemeral storage).
+- `/health` now reports:
+  - `database_engine` (`postgres` or `sqlite`)
+  - `connected_database_name`
+  - `running_on_cloud_run` (`true`/`false`)
+
+This prevents a silent fallback that can cause uploads to return `200` while records are not persisted in Cloud SQL.
+
+## Proof-based upload verification
+
+Use this flow to prove a specific upload was persisted in the intended DB.
+
+Or run the one-command smoke script:
+
+```bash
+cd backend
+SERVICE_URL="https://your-cloud-run-url" EXPECTED_DB_NAME="survey360" bash ./smoke_upload_verify.sh
+```
+
+1) Generate a deterministic upload marker (client upload id):
+
+```bash
+CLIENT_UPLOAD_ID="smoke_$(date +%s)"
+```
+
+2) Upload with marker:
+
+```bash
+curl -sS -X POST "$SERVICE_URL/recordings/upload" \
+  -F "token=$TOKEN" \
+  -F "surveyorName=Smoke Tester" \
+  -F "areaName=SmokeArea" \
+  -F "district=SmokeDistrict" \
+  -F "pinCode=123456" \
+  -F "state=SmokeState" \
+  -F "capturedAt=$(date '+%Y-%m-%d %H:%M:%S')" \
+  -F "recordingLogicalName=smoke_recording.insv" \
+  -F "cameraFileName=VID_SMOKE_001.insv" \
+  -F "cameraFilePath=VID_SMOKE_001.insv" \
+  -F "clientUploadId=$CLIENT_UPLOAD_ID" \
+  -F 'gpsTrackJson=[{"latitude":12.9716,"longitude":77.5946,"capturedAtEpochMs":1710000000000}]' \
+  -F 'gpsTrackRawJson=[{"latitude":12.9717,"longitude":77.5947,"capturedAtEpochMs":1710000000500}]' \
+  -F 'imuTrackJson=[{"source":"PHONE","sensorType":"GYROSCOPE","x":0.1,"y":0.2,"z":0.3,"capturedAtEpochMs":1710000000000}]' \
+  -F 'imuSummaryJson={"totalSamples":1,"phoneSamples":1,"cameraSamples":0}'
+```
+
+3) Verify from backend API using marker:
+
+```bash
+curl -sS "$SERVICE_URL/recordings/verify-upload?token=$TOKEN&client_upload_id=$CLIENT_UPLOAD_ID"
+```
+
+Expected key fields:
+
+- `"found": true`
+- `"connectedDatabaseName": "survey360"`
+- `"databaseNameMatchesExpected": true`
+
+## Fetch recordings for processing
+
+`GET /recordings/for-processing` supports two modes (same API key header):
+
+1) **By camera file names** (existing behavior, backward compatible):
+
+```bash
+curl -sS -H "X-Processing-API-Key: $PROCESSING_API_KEY" \
+  "$SERVICE_URL/recordings/for-processing?camera_file_names=VID_20260306_142925_00_001.insv"
+```
+
+2) **By recent uploads** (new behavior):
+
+```bash
+curl -sS -H "X-Processing-API-Key: $PROCESSING_API_KEY" \
+  "$SERVICE_URL/recordings/for-processing?recent_limit=50&recent_minutes=1440"
+```
+
+Notes:
+
+- If `camera_file_names` is provided, API filters by those names.
+- If `camera_file_names` is omitted, API returns most recent uploads (default `recent_limit=50`).
+- Smoke-script uploads are included in recent mode because they set `cameraFileName`.
+- `recent_limit` range: `1..500`; `recent_minutes` is optional and must be `>=1`.
+
 ## Safe deploy to GCP (without breaking current workflow)
 
 ### 1) Set environment variables
 
 ```bash
-export PROJECT_ID="your-gcp-project-id"
-export REGION="your-region"
+export PROJECT_ID="survey360-488820"
+export REGION="asia-south1"
 export SERVICE_NAME="survey360-backend"
 export CLOUDSQL_INSTANCE="survey360-sql"
 export DB_NAME="survey360"
 export DB_USER="s2p_robotics"
-export DB_PASSWORD="your-db-password"
+export DB_PASSWORD="Av%40dha%232021"
 export SECRET_KEY=$(openssl rand -hex 32)
 export PROCESSING_API_KEY="F-ndTtIM488UqFMKtoYJTwVeHAq8LbnMaruErsLv4Bs"
 ```
@@ -123,13 +221,23 @@ Expected health response should include:
 
 - `"service": "survey360-backend"`
 - `"database": "ok"`
+- `"database_engine": "postgres"`
+- `"connected_database_name": "survey360"`
+- `"running_on_cloud_run": true`
 - `"schema_initialized": true`
+
+If `/recordings/upload` returns `200` but expected rows are missing, check these first:
+
+- Cloud Run revision in logs (all uploads should hit current revision).
+- `/health` values above, especially `connected_database_name`.
+- Cloud SQL query target DB/schema (`survey360.public.recordings`).
 
 Then perform one real upload from app (metadata-only flow is enough) and verify:
 
 - `POST /recordings/upload` returns `200`
 - no `Part exceeded maximum size` error
 - row appears in `recordings` with IMU/GPS JSON fields populated
+- `/recordings/verify-upload` returns `found=true` for that `clientUploadId`
 
 ### 5) Rollback plan (if needed)
 

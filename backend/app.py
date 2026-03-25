@@ -1,10 +1,12 @@
 import hashlib
 import json
+import logging
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
+from uuid import uuid4
 
 import bcrypt
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, UploadFile
@@ -24,17 +26,27 @@ SECRET_KEY = os.getenv("SECRET_KEY", "change-me-in-production")
 ALGORITHM = "HS256"
 TOKEN_EXPIRE_HOURS = int(os.getenv("TOKEN_EXPIRE_HOURS", "48"))
 CORS_ORIGINS = os.getenv("CORS_ORIGINS", "*")
-DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{Path(__file__).resolve().parent / 'survey360.db'}")
+RUNNING_ON_CLOUD_RUN = bool((os.getenv("K_SERVICE") or "").strip())
+_DATABASE_URL_FROM_ENV = (os.getenv("DATABASE_URL") or "").strip()
+if _DATABASE_URL_FROM_ENV:
+    DATABASE_URL = _DATABASE_URL_FROM_ENV
+else:
+    if RUNNING_ON_CLOUD_RUN:
+        raise RuntimeError("DATABASE_URL must be configured on Cloud Run; refusing SQLite fallback.")
+    DATABASE_URL = f"sqlite:///{Path(__file__).resolve().parent / 'survey360.db'}"
 STORE_METADATA_FILES = os.getenv("STORE_METADATA_FILES", "true").lower() == "true"
 PROCESSING_API_KEY = os.getenv("PROCESSING_API_KEY", "")
 MAX_MULTIPART_PART_SIZE_MB = int(os.getenv("MAX_MULTIPART_PART_SIZE_MB", "128"))
 MAX_MULTIPART_PART_SIZE_BYTES = MAX_MULTIPART_PART_SIZE_MB * 1024 * 1024
+EXPECTED_DATABASE_NAME = (os.getenv("EXPECTED_DATABASE_NAME") or "").strip()
 
 BASE_DIR = Path(__file__).resolve().parent
 STORAGE_DIR = BASE_DIR / "storage"
 STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 
 is_sqlite = DATABASE_URL.startswith("sqlite")
+if RUNNING_ON_CLOUD_RUN and is_sqlite and os.getenv("ALLOW_SQLITE_IN_CLOUD_RUN", "false").lower() != "true":
+    raise RuntimeError("Cloud Run cannot use SQLite for production traffic. Set DATABASE_URL to Cloud SQL/Postgres.")
 engine = create_engine(
     DATABASE_URL,
     connect_args={"check_same_thread": False} if is_sqlite else {},
@@ -94,13 +106,27 @@ class Recording(Base):
     gps_latitude: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     gps_longitude: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     gps_track_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # Unfiltered GPS samples as received from the device (optional; nullable for older clients).
+    gps_track_raw_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     imu_track_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     imu_summary_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    client_upload_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
     user: Mapped[User] = relationship(back_populates="recordings")
 
 
 class RecordingGpsPoint(Base):
+    """Filtered GPS track (matches `gps_track_json`)."""
     __tablename__ = "recording_gps_points"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    recording_id: Mapped[int] = mapped_column(ForeignKey("recordings.id"))
+    latitude: Mapped[float] = mapped_column(Float)
+    longitude: Mapped[float] = mapped_column(Float)
+    captured_at_epoch_ms: Mapped[int] = mapped_column(BigInteger)
+
+
+class RecordingGpsPointRaw(Base):
+    """Raw GPS samples before filtering (matches `gps_track_raw_json`)."""
+    __tablename__ = "recording_gps_points_raw"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     recording_id: Mapped[int] = mapped_column(ForeignKey("recordings.id"))
     latitude: Mapped[float] = mapped_column(Float)
@@ -121,18 +147,62 @@ class RecordingImuSample(Base):
 
 
 _db_ready = False
+_connected_database_name: Optional[str] = None
+
+
+def _masked_database_url(url: str) -> str:
+    try:
+        # Hide password in URL logs.
+        if "://" in url and "@" in url:
+            scheme, rest = url.split("://", 1)
+            creds, host_part = rest.split("@", 1)
+            if ":" in creds:
+                user = creds.split(":", 1)[0]
+                return f"{scheme}://{user}:***@{host_part}"
+        return url
+    except Exception:
+        return url
+
+
+def _resolve_connected_database_name() -> str:
+    if is_sqlite:
+        return Path(DATABASE_URL.rsplit("/", 1)[-1]).name
+    with engine.connect() as conn:
+        value = conn.execute(text("SELECT current_database()")).scalar()
+    return str(value or "").strip()
+
+
+def _verify_database_target():
+    global _connected_database_name
+    db_name = _resolve_connected_database_name()
+    _connected_database_name = db_name
+    if EXPECTED_DATABASE_NAME and db_name != EXPECTED_DATABASE_NAME:
+        raise RuntimeError(
+            f"Connected database '{db_name}' does not match EXPECTED_DATABASE_NAME '{EXPECTED_DATABASE_NAME}'."
+        )
 
 
 def _init_db():
-    import logging
     import time
 
     global _db_ready
+    logging.info(
+        "DB startup: cloud_run=%s engine=%s url=%s",
+        RUNNING_ON_CLOUD_RUN,
+        "sqlite" if is_sqlite else "postgres",
+        _masked_database_url(DATABASE_URL),
+    )
     for attempt in range(5):
         try:
             Base.metadata.create_all(bind=engine)
+            _verify_database_target()
             _ensure_runtime_schema()
             _db_ready = True
+            logging.info(
+                "DB startup complete; schema initialized. connected_database_name=%s expected_database_name=%s",
+                _connected_database_name or "",
+                EXPECTED_DATABASE_NAME or "",
+            )
             return
         except Exception as exc:
             logging.warning("DB init attempt %d/5 failed: %s", attempt + 1, exc)
@@ -156,7 +226,9 @@ def _ensure_runtime_schema():
                     ADD COLUMN IF NOT EXISTS gps_longitude DOUBLE PRECISION,
                     ADD COLUMN IF NOT EXISTS gps_track_json TEXT,
                     ADD COLUMN IF NOT EXISTS imu_track_json TEXT,
-                    ADD COLUMN IF NOT EXISTS imu_summary_json TEXT
+                    ADD COLUMN IF NOT EXISTS imu_summary_json TEXT,
+                    ADD COLUMN IF NOT EXISTS client_upload_id VARCHAR(64),
+                    ADD COLUMN IF NOT EXISTS gps_track_raw_json TEXT
                     """
                 )
             )
@@ -213,6 +285,43 @@ def _ensure_runtime_schema():
                     """
                 )
             )
+            conn.execute(
+                text(
+                    """
+                    CREATE INDEX IF NOT EXISTS idx_recordings_client_upload_id
+                    ON recordings(client_upload_id)
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    CREATE TABLE IF NOT EXISTS recording_gps_points_raw (
+                        id SERIAL PRIMARY KEY,
+                        recording_id INTEGER NOT NULL REFERENCES recordings(id),
+                        latitude DOUBLE PRECISION NOT NULL,
+                        longitude DOUBLE PRECISION NOT NULL,
+                        captured_at_epoch_ms BIGINT NOT NULL
+                    )
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    ALTER TABLE recording_gps_points_raw
+                    ALTER COLUMN captured_at_epoch_ms TYPE BIGINT
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    CREATE INDEX IF NOT EXISTS idx_recording_gps_points_raw_recording_id
+                    ON recording_gps_points_raw(recording_id)
+                    """
+                )
+            )
             return
 
         cols = [row[1] for row in conn.execute(text("PRAGMA table_info(recordings)")).fetchall()]
@@ -233,6 +342,10 @@ def _ensure_runtime_schema():
             alter_statements.append("ALTER TABLE recordings ADD COLUMN imu_track_json TEXT")
         if "imu_summary_json" not in cols:
             alter_statements.append("ALTER TABLE recordings ADD COLUMN imu_summary_json TEXT")
+        if "client_upload_id" not in cols:
+            alter_statements.append("ALTER TABLE recordings ADD COLUMN client_upload_id VARCHAR(64)")
+        if "gps_track_raw_json" not in cols:
+            alter_statements.append("ALTER TABLE recordings ADD COLUMN gps_track_raw_json TEXT")
         for stmt in alter_statements:
             conn.execute(text(stmt))
 
@@ -240,6 +353,20 @@ def _ensure_runtime_schema():
             text(
                 """
                 CREATE TABLE IF NOT EXISTS recording_gps_points (
+                    id INTEGER PRIMARY KEY,
+                    recording_id INTEGER NOT NULL,
+                    latitude FLOAT NOT NULL,
+                    longitude FLOAT NOT NULL,
+                    captured_at_epoch_ms BIGINT NOT NULL,
+                    FOREIGN KEY(recording_id) REFERENCES recordings (id)
+                )
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                CREATE TABLE IF NOT EXISTS recording_gps_points_raw (
                     id INTEGER PRIMARY KEY,
                     recording_id INTEGER NOT NULL,
                     latitude FLOAT NOT NULL,
@@ -287,6 +414,22 @@ class UploadResponse(BaseModel):
     recordingId: int
     remotePath: str
     uploadedAt: str
+    clientUploadId: str
+    databaseEngine: str
+    connectedDatabaseName: Optional[str] = None
+    databaseTxId: Optional[int] = None
+
+
+class VerifyUploadResponse(BaseModel):
+    found: bool
+    recordingId: Optional[int] = None
+    userId: Optional[int] = None
+    clientUploadId: Optional[str] = None
+    uploadedAt: Optional[str] = None
+    databaseEngine: str
+    connectedDatabaseName: Optional[str] = None
+    expectedDatabaseName: Optional[str] = None
+    databaseNameMatchesExpected: bool
 
 
 class ProcessingRecording(BaseModel):
@@ -307,6 +450,7 @@ class ProcessingRecording(BaseModel):
     gpsLatitude: Optional[float] = None
     gpsLongitude: Optional[float] = None
     gpsTrackJson: Optional[str] = None
+    gpsTrackRawJson: Optional[str] = None
     imuTrackJson: Optional[str] = None
     imuSummaryJson: Optional[str] = None
 
@@ -390,6 +534,40 @@ def parse_imu_track(imu_track_json: Optional[str]) -> list[dict[str, Any]]:
     return samples
 
 
+def _persist_gps_points_from_json(
+    db: Session,
+    recording_id: int,
+    gps_json: Optional[str],
+    model_cls: type,
+) -> None:
+    """Parse GPS JSON array and insert rows; upload stays successful if parsing fails."""
+    if not gps_json:
+        return
+    try:
+        points = json.loads(gps_json)
+        if not isinstance(points, list):
+            return
+        for p in points:
+            if not isinstance(p, dict):
+                continue
+            lat = p.get("latitude")
+            lng = p.get("longitude")
+            ts = p.get("capturedAtEpochMs")
+            if lat is None or lng is None or ts is None:
+                continue
+            db.add(
+                model_cls(
+                    recording_id=recording_id,
+                    latitude=float(lat),
+                    longitude=float(lng),
+                    captured_at_epoch_ms=int(ts),
+                )
+            )
+        db.commit()
+    except Exception:
+        db.rollback()
+
+
 def require_processing_api_key(
     x_processing_api_key: Optional[str] = Header(default=None, alias="X-Processing-API-Key"),
 ):
@@ -443,14 +621,22 @@ def validation_exception_handler(_request, exc: RequestValidationError):
 @app.get("/health")
 def health_check(db: Session = Depends(db_session)):
     db_ok = True
+    connected_name = _connected_database_name
     try:
         db.execute(text("SELECT 1"))
+        if not connected_name:
+            connected_name = _resolve_connected_database_name()
     except Exception:
         db_ok = False
     return {
         "status": "ok" if (db_ok and _db_ready) else "degraded",
         "service": "survey360-backend",
         "database": "ok" if db_ok else "unreachable",
+        "database_engine": "sqlite" if is_sqlite else "postgres",
+        "connected_database_name": connected_name,
+        "expected_database_name": EXPECTED_DATABASE_NAME or None,
+        "database_name_matches_expected": (connected_name == EXPECTED_DATABASE_NAME) if EXPECTED_DATABASE_NAME else None,
+        "running_on_cloud_run": RUNNING_ON_CLOUD_RUN,
         "schema_initialized": _db_ready,
     }
 
@@ -538,8 +724,14 @@ async def upload_recording(
     gpsLatitude = get_optional("gpsLatitude")
     gpsLongitude = get_optional("gpsLongitude")
     gpsTrackJson = get_optional("gpsTrackJson")
+    gpsTrackRawJson = get_optional("gpsTrackRawJson")
     imuTrackJson = get_optional("imuTrackJson")
     imuSummaryJson = get_optional("imuSummaryJson")
+    clientUploadId = get_optional("clientUploadId")
+    if clientUploadId is not None and len(clientUploadId) > 64:
+        raise HTTPException(status_code=400, detail="clientUploadId must be <= 64 chars")
+    if not clientUploadId:
+        clientUploadId = uuid4().hex
 
     # Prefer explicit form token from app; if absent in future, accept Authorization bearer.
     chosen_token = (token or "").strip()
@@ -576,6 +768,7 @@ async def upload_recording(
                     "gpsLatitude": gpsLatitude,
                     "gpsLongitude": gpsLongitude,
                     "gpsTrackJson": gpsTrackJson,
+                    "gpsTrackRawJson": gpsTrackRawJson,
                     "imuTrackJson": imuTrackJson,
                     "imuSummaryJson": imuSummaryJson,
                 },
@@ -609,37 +802,34 @@ async def upload_recording(
         gps_latitude=parse_optional_float(gpsLatitude),
         gps_longitude=parse_optional_float(gpsLongitude),
         gps_track_json=gpsTrackJson,
+        gps_track_raw_json=gpsTrackRawJson,
         imu_track_json=imuTrackJson,
         imu_summary_json=imuSummaryJson,
+        client_upload_id=clientUploadId,
     )
     db.add(recording)
     db.commit()
     db.refresh(recording)
+    logging.info(
+        "Upload persisted recording_id=%s user_id=%s has_file=%s client_upload_id=%s connected_database_name=%s",
+        recording.id,
+        user.id,
+        has_file,
+        clientUploadId,
+        _connected_database_name or "",
+    )
 
-    if gpsTrackJson:
+    database_tx_id: Optional[int] = None
+    if not is_sqlite:
         try:
-            points = json.loads(gpsTrackJson)
-            if isinstance(points, list):
-                for p in points:
-                    if not isinstance(p, dict):
-                        continue
-                    lat = p.get("latitude")
-                    lng = p.get("longitude")
-                    ts = p.get("capturedAtEpochMs")
-                    if lat is None or lng is None or ts is None:
-                        continue
-                    db.add(
-                        RecordingGpsPoint(
-                            recording_id=recording.id,
-                            latitude=float(lat),
-                            longitude=float(lng),
-                            captured_at_epoch_ms=int(ts),
-                        )
-                    )
-                db.commit()
+            tx_value = db.execute(text("SELECT txid_current()")).scalar()
+            database_tx_id = int(tx_value) if tx_value is not None else None
         except Exception:
-            # Keep upload successful even if gps track parsing fails.
-            db.rollback()
+            database_tx_id = None
+
+    # Filtered track → recording_gps_points; raw track → recording_gps_points_raw
+    _persist_gps_points_from_json(db, recording.id, gpsTrackJson, RecordingGpsPoint)
+    _persist_gps_points_from_json(db, recording.id, gpsTrackRawJson, RecordingGpsPointRaw)
 
     if imuTrackJson:
         try:
@@ -665,33 +855,101 @@ async def upload_recording(
         recordingId=recording.id,
         remotePath=recording.remote_path,
         uploadedAt=recording.uploaded_at.isoformat(),
+        clientUploadId=clientUploadId,
+        databaseEngine="sqlite" if is_sqlite else "postgres",
+        connectedDatabaseName=_connected_database_name,
+        databaseTxId=database_tx_id,
+    )
+
+
+@app.get("/recordings/verify-upload", response_model=VerifyUploadResponse)
+def verify_upload(
+    recording_id: Optional[int] = None,
+    client_upload_id: Optional[str] = None,
+    token: Optional[str] = None,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(auth_scheme),
+    db: Session = Depends(db_session),
+):
+    chosen_token = (token or "").strip()
+    if not chosen_token and credentials:
+        chosen_token = credentials.credentials
+    user = get_user_from_token(chosen_token, db)
+
+    if recording_id is None and not (client_upload_id or "").strip():
+        raise HTTPException(status_code=400, detail="recording_id or client_upload_id is required")
+
+    query = db.query(Recording).filter(Recording.user_id == user.id)
+    if recording_id is not None:
+        query = query.filter(Recording.id == recording_id)
+    if (client_upload_id or "").strip():
+        query = query.filter(Recording.client_upload_id == client_upload_id.strip())
+    row = query.order_by(Recording.uploaded_at.desc()).first()
+
+    matches_expected = (_connected_database_name == EXPECTED_DATABASE_NAME) if EXPECTED_DATABASE_NAME else True
+    if row is None:
+        return VerifyUploadResponse(
+            found=False,
+            databaseEngine="sqlite" if is_sqlite else "postgres",
+            connectedDatabaseName=_connected_database_name,
+            expectedDatabaseName=EXPECTED_DATABASE_NAME or None,
+            databaseNameMatchesExpected=matches_expected,
+        )
+
+    return VerifyUploadResponse(
+        found=True,
+        recordingId=row.id,
+        userId=row.user_id,
+        clientUploadId=row.client_upload_id,
+        uploadedAt=row.uploaded_at.isoformat(),
+        databaseEngine="sqlite" if is_sqlite else "postgres",
+        connectedDatabaseName=_connected_database_name,
+        expectedDatabaseName=EXPECTED_DATABASE_NAME or None,
+        databaseNameMatchesExpected=matches_expected,
     )
 
 
 @app.get("/recordings/for-processing", response_model=list[ProcessingRecording])
 def recordings_for_processing(
-    camera_file_names: str,
+    camera_file_names: Optional[str] = None,
+    recent_limit: int = 50,
+    recent_minutes: Optional[int] = None,
     _ok: bool = Depends(require_processing_api_key),
     db: Session = Depends(db_session),
 ):
-    # Accept comma-separated list and allow optional ".insv" suffix.
-    requested = [p.strip() for p in (camera_file_names or "").split(",") if p.strip()]
-    if not requested:
-        raise HTTPException(status_code=400, detail="camera_file_names is required")
+    if recent_limit < 1 or recent_limit > 500:
+        raise HTTPException(status_code=400, detail="recent_limit must be between 1 and 500")
 
-    variants: set[str] = set()
-    for r in requested:
-        variants |= _camera_name_variants(r)
-    if not variants:
-        raise HTTPException(status_code=400, detail="camera_file_names is required")
+    base_query = db.query(Recording).filter(Recording.camera_file_name.isnot(None))
 
-    rows = (
-        db.query(Recording)
-        .filter(Recording.camera_file_name.isnot(None))
-        .filter(Recording.camera_file_name.in_(sorted(variants)))
-        .order_by(Recording.uploaded_at.desc())
-        .all()
-    )
+    if (camera_file_names or "").strip():
+        # Backward-compatible mode: explicit camera file names.
+        requested = [p.strip() for p in (camera_file_names or "").split(",") if p.strip()]
+        if not requested:
+            raise HTTPException(status_code=400, detail="camera_file_names is required")
+
+        variants: set[str] = set()
+        for r in requested:
+            variants |= _camera_name_variants(r)
+        if not variants:
+            raise HTTPException(status_code=400, detail="camera_file_names is required")
+
+        rows = (
+            base_query
+            .filter(Recording.camera_file_name.in_(sorted(variants)))
+            .order_by(Recording.uploaded_at.desc())
+            .all()
+        )
+    else:
+        # New mode: fetch most recently uploaded rows with optional time window.
+        query = base_query
+        if recent_minutes is not None:
+            if recent_minutes < 1:
+                raise HTTPException(status_code=400, detail="recent_minutes must be >= 1")
+            cutoff = datetime.now(UTC) - timedelta(minutes=recent_minutes)
+            query = query.filter(Recording.uploaded_at >= cutoff)
+
+        rows = query.order_by(Recording.uploaded_at.desc()).limit(recent_limit).all()
+
     if not rows:
         raise HTTPException(status_code=404, detail="No recordings found")
 
@@ -714,6 +972,7 @@ def recordings_for_processing(
             gpsLatitude=r.gps_latitude,
             gpsLongitude=r.gps_longitude,
             gpsTrackJson=r.gps_track_json,
+            gpsTrackRawJson=r.gps_track_raw_json,
             imuTrackJson=r.imu_track_json,
             imuSummaryJson=r.imu_summary_json,
         )

@@ -26,6 +26,7 @@ import com.survey.s2p.survey360.core.OnlineGpsFilter
 import com.survey.s2p.survey360.core.PhoneImuTracker
 import com.survey.s2p.survey360.data.RecordingEntity
 import com.survey.s2p.survey360.data.RecordingGpsPointEntity
+import com.survey.s2p.survey360.data.RecordingGpsPointRawEntity
 import com.survey.s2p.survey360.data.RecordingImuSampleEntity
 import com.survey.s2p.survey360.data.Survey360Database
 import com.survey.s2p.survey360.data.SurveyEntity
@@ -82,6 +83,8 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
     private var sdHasSpaceForRecording: Boolean = true
     private var timeLimitExceededForCurrentRecording: Boolean = false
     private val liveGpsPoints: MutableList<GpsPointSample> = mutableListOf()
+    /** Unfiltered GPS samples from the OS (before OnlineGpsFilter). */
+    private val liveGpsPointsRaw: MutableList<GpsPointSample> = mutableListOf()
     private val liveImuSamples: MutableList<ImuSample> = mutableListOf()
     private val lastImuEmitAtEpochMsByStream: MutableMap<String, Long> = mutableMapOf()
     private var latestGpsPoint: GpsPointSample? = null
@@ -106,6 +109,7 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
     }
     private val gpsTracker by lazy {
         LiveGpsTracker { point ->
+            liveGpsPointsRaw.add(point)
             val emitted = if (FilterDebugSettings.gpsFilterEnabled) gpsFilter.ingest(point) else listOf(point)
             if (FilterDebugSettings.gpsFilterEnabled && emitted.isEmpty()) {
                 FilterDebugSettings.incGpsRejected()
@@ -915,6 +919,7 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
 
     private fun startLiveGpsTracking() {
         liveGpsPoints.clear()
+        liveGpsPointsRaw.clear()
         synchronized(liveImuSamples) {
             liveImuSamples.clear()
             lastImuEmitAtEpochMsByStream.clear()
@@ -1103,19 +1108,34 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
     private fun persistLiveGpsTrack() {
         val recordingId = pendingRecordingRowId ?: return
         val pointsToSave = liveGpsPoints.toList()
+        val rawPointsToSave = liveGpsPointsRaw.toList()
         val imuToSave = synchronized(liveImuSamples) { liveImuSamples.toList() }
         liveGpsPoints.clear()
+        liveGpsPointsRaw.clear()
         synchronized(liveImuSamples) {
             liveImuSamples.clear()
         }
-        if (pointsToSave.isEmpty() && imuToSave.isEmpty()) return
+        if (pointsToSave.isEmpty() && rawPointsToSave.isEmpty() && imuToSave.isEmpty()) return
         lifecycleScope.launch {
             val gpsDao = Survey360Database.get().recordingGpsPointDao()
+            val gpsRawDao = Survey360Database.get().recordingGpsPointRawDao()
             val imuDao = Survey360Database.get().recordingImuSampleDao()
             if (pointsToSave.isNotEmpty()) {
                 gpsDao.insertAll(
                     pointsToSave.map {
                         RecordingGpsPointEntity(
+                            recordingId = recordingId,
+                            latitude = it.latitude,
+                            longitude = it.longitude,
+                            capturedAtEpochMs = it.capturedAtEpochMs
+                        )
+                    }
+                )
+            }
+            if (rawPointsToSave.isNotEmpty()) {
+                gpsRawDao.insertAll(
+                    rawPointsToSave.map {
+                        RecordingGpsPointRawEntity(
                             recordingId = recordingId,
                             latitude = it.latitude,
                             longitude = it.longitude,
