@@ -17,7 +17,7 @@ from jose import JWTError, jwt
 from jose.exceptions import ExpiredSignatureError
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, EmailStr
-from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, create_engine, text
+from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, create_engine, insert, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
 
@@ -38,6 +38,9 @@ STORE_METADATA_FILES = os.getenv("STORE_METADATA_FILES", "true").lower() == "tru
 PROCESSING_API_KEY = os.getenv("PROCESSING_API_KEY", "")
 MAX_MULTIPART_PART_SIZE_MB = int(os.getenv("MAX_MULTIPART_PART_SIZE_MB", "128"))
 MAX_MULTIPART_PART_SIZE_BYTES = MAX_MULTIPART_PART_SIZE_MB * 1024 * 1024
+# When STORE_METADATA_FILES writes a JSON sidecar, do not embed multi‑MB strings twice (saves peak RSS on small Cloud Run limits).
+_METADATA_SIDECAR_MAX_FIELD_CHARS = int(os.getenv("METADATA_SIDECAR_MAX_FIELD_CHARS", "524288"))
+_UPLOAD_FILE_CHUNK_BYTES = int(os.getenv("UPLOAD_FILE_CHUNK_BYTES", str(1024 * 1024)))
 EXPECTED_DATABASE_NAME = (os.getenv("EXPECTED_DATABASE_NAME") or "").strip()
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -496,6 +499,27 @@ def parse_optional_float(value: Optional[str]) -> Optional[float]:
         return None
 
 
+def _embed_or_omit_large_json_field(raw: Optional[str], field_name: str) -> Optional[str]:
+    """Avoid duplicating huge JSON in metadata sidecar (full copy still lives in DB columns)."""
+    if raw is None or raw == "":
+        return None
+    if len(raw) <= _METADATA_SIDECAR_MAX_FIELD_CHARS:
+        return raw
+    return f"<omitted {len(raw)} chars; stored in database column {field_name}>"
+
+
+async def _write_upload_file_in_chunks(upload: UploadFile, dest: Path) -> None:
+    """Stream multipart file to disk instead of buffering the entire body in RAM."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    chunk = max(64 * 1024, min(_UPLOAD_FILE_CHUNK_BYTES, 8 * 1024 * 1024))
+    with dest.open("wb") as out:
+        while True:
+            block = await upload.read(chunk)
+            if not block:
+                break
+            out.write(block)
+
+
 def parse_imu_track(imu_track_json: Optional[str]) -> list[dict[str, Any]]:
     if not imu_track_json:
         return []
@@ -547,6 +571,7 @@ def _persist_gps_points_from_json(
         points = json.loads(gps_json)
         if not isinstance(points, list):
             return
+        rows: list[dict[str, Any]] = []
         for p in points:
             if not isinstance(p, dict):
                 continue
@@ -555,15 +580,17 @@ def _persist_gps_points_from_json(
             ts = p.get("capturedAtEpochMs")
             if lat is None or lng is None or ts is None:
                 continue
-            db.add(
-                model_cls(
-                    recording_id=recording_id,
-                    latitude=float(lat),
-                    longitude=float(lng),
-                    captured_at_epoch_ms=int(ts),
-                )
+            rows.append(
+                {
+                    "recording_id": recording_id,
+                    "latitude": float(lat),
+                    "longitude": float(lng),
+                    "captured_at_epoch_ms": int(ts),
+                }
             )
-        db.commit()
+        if rows:
+            db.execute(insert(model_cls), rows)
+            db.commit()
     except Exception:
         db.rollback()
 
@@ -753,8 +780,7 @@ async def upload_recording(
     if file is not None:
         suffix = Path(file.filename or "recording.insv").suffix or ".insv"
         file_saved_path = file_saved_path.with_suffix(suffix)
-        data = await file.read()
-        file_saved_path.write_bytes(data)
+        await _write_upload_file_in_chunks(file, file_saved_path)
         has_file = True
     elif STORE_METADATA_FILES:
         file_saved_path = file_saved_path.with_suffix(".metadata")
@@ -767,10 +793,10 @@ async def upload_recording(
                     "cameraFilePath": cameraFilePath,
                     "gpsLatitude": gpsLatitude,
                     "gpsLongitude": gpsLongitude,
-                    "gpsTrackJson": gpsTrackJson,
-                    "gpsTrackRawJson": gpsTrackRawJson,
-                    "imuTrackJson": imuTrackJson,
-                    "imuSummaryJson": imuSummaryJson,
+                    "gpsTrackJson": _embed_or_omit_large_json_field(gpsTrackJson, "gps_track_json"),
+                    "gpsTrackRawJson": _embed_or_omit_large_json_field(gpsTrackRawJson, "gps_track_raw_json"),
+                    "imuTrackJson": _embed_or_omit_large_json_field(imuTrackJson, "imu_track_json"),
+                    "imuSummaryJson": _embed_or_omit_large_json_field(imuSummaryJson, "imu_summary_json"),
                 },
                 ensure_ascii=True,
                 indent=2,
@@ -834,19 +860,10 @@ async def upload_recording(
     if imuTrackJson:
         try:
             imu_samples = parse_imu_track(imuTrackJson)
-            for sample in imu_samples:
-                db.add(
-                    RecordingImuSample(
-                        recording_id=recording.id,
-                        source=sample["source"],
-                        sensor_type=sample["sensor_type"],
-                        x=sample["x"],
-                        y=sample["y"],
-                        z=sample["z"],
-                        captured_at_epoch_ms=sample["captured_at_epoch_ms"],
-                    )
-                )
-            db.commit()
+            if imu_samples:
+                imu_rows = [{"recording_id": recording.id, **s} for s in imu_samples]
+                db.execute(insert(RecordingImuSample), imu_rows)
+                db.commit()
         except Exception:
             # Keep upload successful even if imu parsing fails.
             db.rollback()

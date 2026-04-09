@@ -1,0 +1,374 @@
+[
+  {
+    "textPayload": "The request failed because either the HTTP response was malformed or connection to the instance had an error. Additional troubleshooting documentation can be found at: https://cloud.google.com/run/docs/troubleshooting#malformed-response-or-connection-error\nWhile handling this request, the container instance was found to be using too much memory and was terminated. This is likely to cause a new container instance to be used for the next request to this revision. If you see this message frequently, you may have a memory leak in your code or may need more memory. Consider creating a new revision with more memory.",
+    "insertId": "69c4e10b0001a0938ca6843e",
+    "httpRequest": {
+      "requestMethod": "POST",
+      "requestUrl": "https://survey360-backend-yqczutb2mq-el.a.run.app/recordings/upload",
+      "requestSize": "21903858",
+      "status": 503,
+      "responseSize": "67",
+      "userAgent": "okhttp/4.12.0",
+      "remoteIp": "2401:4900:52f0:ae38:1c57:77bd:c98a:17ca",
+      "serverIp": "2600:1900:4243:200::",
+      "latency": "24.937129068s",
+      "protocol": "HTTP/1.1"
+    },
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "configuration_name": "survey360-backend",
+        "revision_name": "survey360-backend-00017-xjb",
+        "location": "asia-south1",
+        "service_name": "survey360-backend",
+        "project_id": "survey360-488820"
+      }
+    },
+    "timestamp": "2026-03-26T07:32:02.077325Z",
+    "severity": "ERROR",
+    "labels": {
+      "instanceId": "00da6cd2c4b9a82d2968043c6fa48cf7bd96c0a6f490cd145510d3c0f7078308ed808a6038024faa026fe691156e34bb19958793b6b40622561b32e7e038f430aef61f59811f1419c0aa86d848a1af5081"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Frequests",
+    "trace": "projects/survey360-488820/traces/a17b67e39887d5ab59496d18b9f51733",
+    "receiveTimestamp": "2026-03-26T07:32:27.112681182Z",
+    "spanId": "2dc8326d9b354ca7",
+    "traceSampled": true
+  },
+  {
+    "textPayload": "Memory limit of 512 MiB exceeded with 528 MiB used. Consider increasing the memory limit, see https://cloud.google.com/run/docs/configuring/memory-limits",
+    "insertId": "69c4e10100018a8e2f6fbe94",
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "revision_name": "survey360-backend-00017-xjb",
+        "project_id": "survey360-488820",
+        "location": "asia-south1",
+        "service_name": "survey360-backend",
+        "configuration_name": "survey360-backend"
+      }
+    },
+    "timestamp": "2026-03-26T07:32:17.101006Z",
+    "severity": "ERROR",
+    "labels": {
+      "instanceId": "00da6cd2c4b9a82d2968043c6fa48cf7bd96c0a6f490cd145510d3c0f7078308ed808a6038024faa026fe691156e34bb19958793b6b40622561b32e7e038f430aef61f59811f1419c0aa86d848a1af5081"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Fvarlog%2Fsystem",
+    "receiveTimestamp": "2026-03-26T07:32:17.107647938Z",
+    "errorGroups": [
+      {
+        "id": "CKnV1_TJwMrDQw"
+      }
+    ]
+  },
+  {
+    "textPayload": "The request failed because either the HTTP response was malformed or connection to the instance had an error. Additional troubleshooting documentation can be found at: https://cloud.google.com/run/docs/troubleshooting#malformed-response-or-connection-error\nWhile handling this request, the container instance was found to be using too much memory and was terminated. This is likely to cause a new container instance to be used for the next request to this revision. If you see this message frequently, you may have a memory leak in your code or may need more memory. Consider creating a new revision with more memory.",
+    "insertId": "69c4e1810001a49acb7d633b",
+    "httpRequest": {
+      "requestMethod": "POST",
+      "requestUrl": "https://survey360-backend-yqczutb2mq-el.a.run.app/recordings/upload",
+      "requestSize": "21939184",
+      "status": 503,
+      "responseSize": "67",
+      "userAgent": "okhttp/4.12.0",
+      "remoteIp": "2401:4900:52f0:ae38:1c57:77bd:c98a:17ca",
+      "serverIp": "2600:1900:4243:200::",
+      "latency": "24.619221207s",
+      "protocol": "HTTP/1.1"
+    },
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "configuration_name": "survey360-backend",
+        "revision_name": "survey360-backend-00017-xjb",
+        "location": "asia-south1",
+        "service_name": "survey360-backend",
+        "project_id": "survey360-488820"
+      }
+    },
+    "timestamp": "2026-03-26T07:34:00.438672Z",
+    "severity": "ERROR",
+    "labels": {
+      "instanceId": "00da6cd2c4d034d70eac01c93338de6189526298336b0477a19a190a53eab0373de92d85a70dc30a6351eb60410e18eb52d6cf3eb654bf8d8e7b888ba96da490d6dd631d0714368aae2fc98f615eb1b94c"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Frequests",
+    "trace": "projects/survey360-488820/traces/c48e1e443e5b1d83f2ffb8941f4f1465",
+    "receiveTimestamp": "2026-03-26T07:34:25.112383966Z",
+    "spanId": "5b96d9b1b2593ae8",
+    "traceSampled": true
+  },
+  {
+    "textPayload": "Memory limit of 512 MiB exceeded with 544 MiB used. Consider increasing the memory limit, see https://cloud.google.com/run/docs/configuring/memory-limits",
+    "insertId": "69c4e177000190ae3a704164",
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "service_name": "survey360-backend",
+        "location": "asia-south1",
+        "project_id": "survey360-488820",
+        "revision_name": "survey360-backend-00017-xjb",
+        "configuration_name": "survey360-backend"
+      }
+    },
+    "timestamp": "2026-03-26T07:34:15.102574Z",
+    "severity": "ERROR",
+    "labels": {
+      "instanceId": "00da6cd2c4d034d70eac01c93338de6189526298336b0477a19a190a53eab0373de92d85a70dc30a6351eb60410e18eb52d6cf3eb654bf8d8e7b888ba96da490d6dd631d0714368aae2fc98f615eb1b94c"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Fvarlog%2Fsystem",
+    "receiveTimestamp": "2026-03-26T07:34:15.107971840Z",
+    "errorGroups": [
+      {
+        "id": "CKnV1_TJwMrDQw"
+      }
+    ]
+  },
+  {
+    "textPayload": "The request failed because either the HTTP response was malformed or connection to the instance had an error. Additional troubleshooting documentation can be found at: https://cloud.google.com/run/docs/troubleshooting#malformed-response-or-connection-error\nWhile handling this request, the container instance was found to be using too much memory and was terminated. This is likely to cause a new container instance to be used for the next request to this revision. If you see this message frequently, you may have a memory leak in your code or may need more memory. Consider creating a new revision with more memory.",
+    "insertId": "69c4e1970001ba09cd1db9f6",
+    "httpRequest": {
+      "requestMethod": "POST",
+      "requestUrl": "https://survey360-backend-yqczutb2mq-el.a.run.app/recordings/upload",
+      "requestSize": "21903858",
+      "status": 503,
+      "responseSize": "67",
+      "userAgent": "okhttp/4.12.0",
+      "remoteIp": "2401:4900:52f0:ae38:1c57:77bd:c98a:17ca",
+      "serverIp": "2600:1900:4243:200::",
+      "latency": "26.103731597s",
+      "protocol": "HTTP/1.1"
+    },
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "revision_name": "survey360-backend-00017-xjb",
+        "project_id": "survey360-488820",
+        "service_name": "survey360-backend",
+        "location": "asia-south1",
+        "configuration_name": "survey360-backend"
+      }
+    },
+    "timestamp": "2026-03-26T07:34:20.845030Z",
+    "severity": "ERROR",
+    "labels": {
+      "instanceId": "00da6cd2c400c3f04e3a5fffeebb72788be1e6dd2331720f52f50426ee08e95785a873be83a6858b8a539b441624263b5fd49f58bb97344aadb5c2537eca69101f28fdea218807bd647ff28d7ea19e3851"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Frequests",
+    "trace": "projects/survey360-488820/traces/eafd12344577f92a913f77e8a4fdd924",
+    "receiveTimestamp": "2026-03-26T07:34:47.120298623Z",
+    "spanId": "9c2ab0e834b02e65",
+    "traceSampled": true
+  },
+  {
+    "textPayload": "Memory limit of 512 MiB exceeded with 551 MiB used. Consider increasing the memory limit, see https://cloud.google.com/run/docs/configuring/memory-limits",
+    "insertId": "69c4e18d0001919d780dcb9d",
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "configuration_name": "survey360-backend",
+        "project_id": "survey360-488820",
+        "location": "asia-south1",
+        "service_name": "survey360-backend",
+        "revision_name": "survey360-backend-00017-xjb"
+      }
+    },
+    "timestamp": "2026-03-26T07:34:37.102813Z",
+    "severity": "ERROR",
+    "labels": {
+      "instanceId": "00da6cd2c400c3f04e3a5fffeebb72788be1e6dd2331720f52f50426ee08e95785a873be83a6858b8a539b441624263b5fd49f58bb97344aadb5c2537eca69101f28fdea218807bd647ff28d7ea19e3851"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Fvarlog%2Fsystem",
+    "receiveTimestamp": "2026-03-26T07:34:37.420667211Z",
+    "errorGroups": [
+      {
+        "id": "CKnV1_TJwMrDQw"
+      }
+    ]
+  },
+  {
+    "textPayload": "The request failed because either the HTTP response was malformed or connection to the instance had an error. Additional troubleshooting documentation can be found at: https://cloud.google.com/run/docs/troubleshooting#malformed-response-or-connection-error\nWhile handling this request, the container instance was found to be using too much memory and was terminated. This is likely to cause a new container instance to be used for the next request to this revision. If you see this message frequently, you may have a memory leak in your code or may need more memory. Consider creating a new revision with more memory.",
+    "insertId": "69c4e1e60001b6f2c5c9a15c",
+    "httpRequest": {
+      "requestMethod": "POST",
+      "requestUrl": "https://survey360-backend-yqczutb2mq-el.a.run.app/recordings/upload",
+      "requestSize": "21939184",
+      "status": 503,
+      "responseSize": "67",
+      "userAgent": "okhttp/4.12.0",
+      "remoteIp": "2401:4900:52f0:ae38:1c57:77bd:c98a:17ca",
+      "serverIp": "2600:1900:4243:200::",
+      "latency": "24.804725872s",
+      "protocol": "HTTP/1.1"
+    },
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "configuration_name": "survey360-backend",
+        "location": "asia-south1",
+        "project_id": "survey360-488820",
+        "service_name": "survey360-backend",
+        "revision_name": "survey360-backend-00017-xjb"
+      }
+    },
+    "timestamp": "2026-03-26T07:35:41.227970Z",
+    "severity": "ERROR",
+    "labels": {
+      "instanceId": "00da6cd2c4e6d54d8c39520cb77f3ee1bc48aeb58fb104524f5e8215a2c081789cd0974771a50ad71d36c778d0945a0c2392b74928547377b4f51c7a4f705799826cffe283fe17596b1b2c6a8e482bd22b"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Frequests",
+    "trace": "projects/survey360-488820/traces/e6d38affc90e268ee552cd74f27a24f9",
+    "receiveTimestamp": "2026-03-26T07:36:06.115705574Z",
+    "spanId": "a918e60aa97ed70c",
+    "traceSampled": true
+  },
+  {
+    "textPayload": "Memory limit of 512 MiB exceeded with 542 MiB used. Consider increasing the memory limit, see https://cloud.google.com/run/docs/configuring/memory-limits",
+    "insertId": "69c4e1dc00019813d5c6b1b8",
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "configuration_name": "survey360-backend",
+        "revision_name": "survey360-backend-00017-xjb",
+        "project_id": "survey360-488820",
+        "service_name": "survey360-backend",
+        "location": "asia-south1"
+      }
+    },
+    "timestamp": "2026-03-26T07:35:56.104467Z",
+    "severity": "ERROR",
+    "labels": {
+      "instanceId": "00da6cd2c4e6d54d8c39520cb77f3ee1bc48aeb58fb104524f5e8215a2c081789cd0974771a50ad71d36c778d0945a0c2392b74928547377b4f51c7a4f705799826cffe283fe17596b1b2c6a8e482bd22b"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Fvarlog%2Fsystem",
+    "receiveTimestamp": "2026-03-26T07:35:56.108485883Z",
+    "errorGroups": [
+      {
+        "id": "CKnV1_TJwMrDQw"
+      }
+    ]
+  },
+  {
+    "textPayload": "The request failed because either the HTTP response was malformed or connection to the instance had an error. Additional troubleshooting documentation can be found at: https://cloud.google.com/run/docs/troubleshooting#malformed-response-or-connection-error\nWhile handling this request, the container instance was found to be using too much memory and was terminated. This is likely to cause a new container instance to be used for the next request to this revision. If you see this message frequently, you may have a memory leak in your code or may need more memory. Consider creating a new revision with more memory.",
+    "insertId": "69c50d7e0004ab3d494311fd",
+    "httpRequest": {
+      "requestMethod": "POST",
+      "requestUrl": "https://survey360-backend-yqczutb2mq-el.a.run.app/recordings/upload",
+      "requestSize": "21939183",
+      "status": 503,
+      "responseSize": "67",
+      "userAgent": "okhttp/4.12.0",
+      "remoteIp": "2401:4900:c0d2:a9a0:8c55:b709:97ca:9c1",
+      "serverIp": "2600:1901:81d4:200::",
+      "latency": "24.219564602s",
+      "protocol": "HTTP/1.1"
+    },
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "configuration_name": "survey360-backend",
+        "project_id": "survey360-488820",
+        "service_name": "survey360-backend",
+        "location": "asia-south1",
+        "revision_name": "survey360-backend-00017-xjb"
+      }
+    },
+    "timestamp": "2026-03-26T10:41:42.024812Z",
+    "severity": "ERROR",
+    "labels": {
+      "instanceId": "00da6cd2c4f06b1aaaee4daecee05f56b888b14b684f6aa2653cafbd0b04edacc6ab514b2fcfcf0ec927dfdeeefadd34ab4260c63381d239ad3cabbee02dca9cffa828f137eceeeb71bfd5cc5208d8f3d9"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Frequests",
+    "trace": "projects/survey360-488820/traces/bfba8c2ae3824ef664f2ad82791f1be8",
+    "receiveTimestamp": "2026-03-26T10:42:06.310274998Z",
+    "spanId": "fd421282adbe1a54",
+    "traceSampled": true
+  },
+  {
+    "textPayload": "Memory limit of 512 MiB exceeded with 532 MiB used. Consider increasing the memory limit, see https://cloud.google.com/run/docs/configuring/memory-limits",
+    "insertId": "69c50d7400048f5599101d74",
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "configuration_name": "survey360-backend",
+        "service_name": "survey360-backend",
+        "project_id": "survey360-488820",
+        "location": "asia-south1",
+        "revision_name": "survey360-backend-00017-xjb"
+      }
+    },
+    "timestamp": "2026-03-26T10:41:56.298837Z",
+    "severity": "ERROR",
+    "labels": {
+      "instanceId": "00da6cd2c4f06b1aaaee4daecee05f56b888b14b684f6aa2653cafbd0b04edacc6ab514b2fcfcf0ec927dfdeeefadd34ab4260c63381d239ad3cabbee02dca9cffa828f137eceeeb71bfd5cc5208d8f3d9"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Fvarlog%2Fsystem",
+    "receiveTimestamp": "2026-03-26T10:41:56.302665612Z",
+    "errorGroups": [
+      {
+        "id": "CKnV1_TJwMrDQw"
+      }
+    ]
+  },
+  {
+    "textPayload": "The request failed because either the HTTP response was malformed or connection to the instance had an error. Additional troubleshooting documentation can be found at: https://cloud.google.com/run/docs/troubleshooting#malformed-response-or-connection-error\nWhile handling this request, the container instance was found to be using too much memory and was terminated. This is likely to cause a new container instance to be used for the next request to this revision. If you see this message frequently, you may have a memory leak in your code or may need more memory. Consider creating a new revision with more memory.",
+    "insertId": "69c50d990004a867940fe76f",
+    "httpRequest": {
+      "requestMethod": "POST",
+      "requestUrl": "https://survey360-backend-yqczutb2mq-el.a.run.app/recordings/upload",
+      "requestSize": "21903859",
+      "status": 503,
+      "responseSize": "67",
+      "userAgent": "okhttp/4.12.0",
+      "remoteIp": "2401:4900:c0d2:a9a0:8c55:b709:97ca:9c1",
+      "serverIp": "2600:1901:81d4:200::",
+      "latency": "22.326663790s",
+      "protocol": "HTTP/1.1"
+    },
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "configuration_name": "survey360-backend",
+        "revision_name": "survey360-backend-00017-xjb",
+        "project_id": "survey360-488820",
+        "service_name": "survey360-backend",
+        "location": "asia-south1"
+      }
+    },
+    "timestamp": "2026-03-26T10:42:10.899756Z",
+    "severity": "ERROR",
+    "labels": {
+      "instanceId": "00da6cd2c4723f9c0eb00e4ff4907f6bc9c334f7b9a94348aaafe0b72cbf221aa98a71ba7866da6960a04082eca4dc54cf088723cce01a43089a606c41ce8b231a6d81ee74871e9894a14103da3090163e"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Frequests",
+    "trace": "projects/survey360-488820/traces/c42d88f9b37d1a29cfa10c36448efd7b",
+    "receiveTimestamp": "2026-03-26T10:42:33.310593004Z",
+    "spanId": "02fc6414d833a9b2",
+    "traceSampled": true
+  },
+  {
+    "textPayload": "Memory limit of 512 MiB exceeded with 513 MiB used. Consider increasing the memory limit, see https://cloud.google.com/run/docs/configuring/memory-limits",
+    "insertId": "69c50d8f000491381dc38296",
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "configuration_name": "survey360-backend",
+        "service_name": "survey360-backend",
+        "project_id": "survey360-488820",
+        "location": "asia-south1",
+        "revision_name": "survey360-backend-00017-xjb"
+      }
+    },
+    "timestamp": "2026-03-26T10:42:23.299320Z",
+    "severity": "ERROR",
+    "labels": {
+      "instanceId": "00da6cd2c4723f9c0eb00e4ff4907f6bc9c334f7b9a94348aaafe0b72cbf221aa98a71ba7866da6960a04082eca4dc54cf088723cce01a43089a606c41ce8b231a6d81ee74871e9894a14103da3090163e"
+    },
+    "logName": "projects/survey360-488820/logs/run.googleapis.com%2Fvarlog%2Fsystem",
+    "receiveTimestamp": "2026-03-26T10:42:23.303269329Z",
+    "errorGroups": [
+      {
+        "id": "CKnV1_TJwMrDQw"
+      }
+    ]
+  }
+]

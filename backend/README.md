@@ -67,6 +67,8 @@ Use environment variables (Cloud Run / Secret Manager):
 - `STORE_METADATA_FILES` - recommended `false` on Cloud Run
 - `PROCESSING_API_KEY` - required for `/recordings/for-processing`
 - `MAX_MULTIPART_PART_SIZE_MB` - multipart per-part limit, default `128`
+- `METADATA_SIDECAR_MAX_FIELD_CHARS` - when `STORE_METADATA_FILES=true`, JSON sidecar omits embedding fields larger than this many characters (default `524288`); avoids a second peak copy of huge GPS/IMU JSON
+- `UPLOAD_FILE_CHUNK_BYTES` - binary upload chunk size when streaming to disk (default `1048576`)
 - `ALLOW_SQLITE_IN_CLOUD_RUN` - optional emergency override (`true`/`false`, default `false`); keep `false` in production
 - `EXPECTED_DATABASE_NAME` - optional safety check (recommended `survey360`); backend fails startup if connected DB name differs
 
@@ -195,12 +197,15 @@ gcloud services enable run.googleapis.com sqladmin.googleapis.com cloudbuild.goo
 
 ### 3) Deploy backend revision
 
+**Memory:** Cloud Run defaults to **512 MiB**, which is too low for typical `/recordings/upload` traffic (multipart bodies of ~10–25 MB plus Python parsing and DB work often exceed 512 MiB RSS). Use **at least** `--memory 1Gi` (use `2Gi` if many clients upload concurrently on the same instance).
+
 From `backend/`:
 
 ```bash
 gcloud run deploy "$SERVICE_NAME" \
   --source . \
   --region "$REGION" \
+  --memory 1Gi \
   --allow-unauthenticated \
   --add-cloudsql-instances "${PROJECT_ID}:${REGION}:${CLOUDSQL_INSTANCE}" \
   --set-env-vars TOKEN_EXPIRE_HOURS=48,CORS_ORIGINS=*,STORE_METADATA_FILES=false,MAX_MULTIPART_PART_SIZE_MB=128 \
