@@ -168,6 +168,42 @@ Notes:
 
 ## Safe deploy to GCP (without breaking current workflow)
 
+### Redeploy application code only (existing service)
+
+Use this when Cloud Run, Cloud SQL, secrets, and environment variables are **already** configured and you only need to ship a new revision after changing files under `backend/` (for example `app.py`). This avoids accidentally replacing the whole env block or dropping the database connection.
+
+1. **Confirm project and region** (must match the live service):
+
+   ```bash
+   gcloud config get-value project
+   # Region: either set default or pass --region on every command
+   export REGION="asia-south1"
+   export SERVICE_NAME="survey360-backend"
+   ```
+
+2. **Deploy from `backend/` and preserve service configuration**
+
+   ```bash
+   cd backend
+   gcloud run deploy "$SERVICE_NAME" --source . --region "$REGION"
+   ```
+
+   When you **omit** flags such as `--set-env-vars`, `--clear-env-vars`, `--memory`, `--add-cloudsql-instances`, and `--remove-cloudsql-instances`, Cloud Run keeps the **existing** revision settings for anything you do not specify. That is what you want for a routine code update.
+
+3. **If you must change one environment variable**, use a targeted update so the rest stay intact:
+
+   ```bash
+   gcloud run services update "$SERVICE_NAME" --region "$REGION" --update-env-vars SOME_KEY=new_value
+   ```
+
+   **Do not** use `--set-env-vars` with only a few keys for a “small change”—on Cloud Run that replaces the **entire** environment variable set for the service and can drop `DATABASE_URL`, `SECRET_KEY`, or `PROCESSING_API_KEY` if you omit them.
+
+4. **Verify** after deploy: run the post-deploy checks in §4 (`/health`, and optionally `smoke_upload_verify.sh`).
+
+5. **Rollback** if the new revision misbehaves: see §5.
+
+For traceability, deploy from a committed revision or tag; avoid one-off edits on a laptop that are not in source control.
+
 ### 1) Set environment variables
 
 ```bash

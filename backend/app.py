@@ -5,7 +5,7 @@ import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterable, Optional
 from uuid import uuid4
 
 import bcrypt
@@ -17,7 +17,7 @@ from jose import JWTError, jwt
 from jose.exceptions import ExpiredSignatureError
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, EmailStr
-from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, create_engine, insert, text
+from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, create_engine, func, insert, or_, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
 
@@ -617,6 +617,97 @@ def _camera_name_variants(name: str) -> set[str]:
     return {raw, f"{raw}.insv"}
 
 
+def _path_basename(path: str) -> str:
+    """Last path segment, accepting / or \\ (device exports vary)."""
+    p = (path or "").strip()
+    if not p:
+        return ""
+    p = p.replace("\\", "/")
+    return p.rsplit("/", 1)[-1].strip()
+
+
+def _sql_path_contains_literal(needle: str):
+    """Substring match without SQL LIKE wildcard semantics (_ and % are literal)."""
+    hay = func.coalesce(Recording.camera_file_path, "")
+    if is_sqlite:
+        return func.instr(hay, needle) > 0
+    return func.strpos(hay, needle) > 0
+
+
+def _expand_requested_camera_variants(requested: Iterable[str]) -> set[str]:
+    """All filename variants for lookup, including basename if a path was passed."""
+    variants: set[str] = set()
+    for raw in requested:
+        s = (raw or "").strip()
+        if not s:
+            continue
+        variants |= _camera_name_variants(s)
+        base = _path_basename(s)
+        if base and base != s:
+            variants |= _camera_name_variants(base)
+    return {v for v in variants if v}
+
+
+def _recording_matches_camera_variants(rec: Recording, variants: set[str]) -> bool:
+    """
+    Match stored camera_file_name or basename(camera_file_path) against requested variants.
+    Comparison is case-insensitive for the .insv basename (camera vendors differ).
+    """
+    if not variants:
+        return False
+    expanded_lower = {v.lower() for v in variants}
+    for raw in (rec.camera_file_name, rec.camera_file_path):
+        if not raw or not str(raw).strip():
+            continue
+        raw_s = str(raw).strip()
+        for piece in (raw_s, _path_basename(raw_s)):
+            if not piece:
+                continue
+            for cand in _camera_name_variants(piece):
+                if cand in variants or cand.lower() in expanded_lower:
+                    return True
+    return False
+
+
+def _parse_camera_file_names_query(request: Request) -> list[str]:
+    """Support ?a=x&a=y (repeated) and comma-separated values in each part."""
+    out: list[str] = []
+    for part in request.query_params.getlist("camera_file_names"):
+        for chunk in (part or "").split(","):
+            s = chunk.strip()
+            if s:
+                out.append(s)
+    return out
+
+
+def _processing_dedupe_key(rec: Recording) -> str:
+    """Stable key per logical camera file; scoped by user so different surveys don't merge."""
+    name = (rec.camera_file_name or "").strip()
+    if name:
+        canon = name.lower()
+    else:
+        canon = _path_basename(rec.camera_file_path or "").lower()
+    if not canon:
+        return f"{rec.user_id}:id:{rec.id}"
+    return f"{rec.user_id}:{canon}"
+
+
+def _dedupe_recordings_keep_first_per_camera(rows: list[Recording]) -> list[Recording]:
+    """
+    Rows are expected newest-first. Keep the first row per (user, camera file) so duplicate
+    uploads return a single gps_track_json (identical duplicates collapse to one response item).
+    """
+    seen: set[str] = set()
+    out: list[Recording] = []
+    for r in rows:
+        k = _processing_dedupe_key(r)
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append(r)
+    return out
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     _init_db()
@@ -927,7 +1018,7 @@ def verify_upload(
 
 @app.get("/recordings/for-processing", response_model=list[ProcessingRecording])
 def recordings_for_processing(
-    camera_file_names: Optional[str] = None,
+    request: Request,
     recent_limit: int = 50,
     recent_minutes: Optional[int] = None,
     _ok: bool = Depends(require_processing_api_key),
@@ -936,26 +1027,35 @@ def recordings_for_processing(
     if recent_limit < 1 or recent_limit > 500:
         raise HTTPException(status_code=400, detail="recent_limit must be between 1 and 500")
 
-    base_query = db.query(Recording).filter(Recording.camera_file_name.isnot(None))
+    base_query = db.query(Recording).filter(
+        or_(Recording.camera_file_name.isnot(None), Recording.camera_file_path.isnot(None))
+    )
 
-    if (camera_file_names or "").strip():
-        # Backward-compatible mode: explicit camera file names.
-        requested = [p.strip() for p in (camera_file_names or "").split(",") if p.strip()]
-        if not requested:
-            raise HTTPException(status_code=400, detail="camera_file_names is required")
-
-        variants: set[str] = set()
-        for r in requested:
-            variants |= _camera_name_variants(r)
+    requested = _parse_camera_file_names_query(request)
+    if requested:
+        # Explicit camera file names (repeated query keys and/or comma-separated).
+        variants = _expand_requested_camera_variants(requested)
         if not variants:
             raise HTTPException(status_code=400, detail="camera_file_names is required")
 
-        rows = (
-            base_query
-            .filter(Recording.camera_file_name.in_(sorted(variants)))
-            .order_by(Recording.uploaded_at.desc())
-            .all()
+        lowered = sorted({v.lower() for v in variants})
+        name_match = or_(
+            Recording.camera_file_name.in_(sorted(variants)),
+            func.lower(Recording.camera_file_name).in_(lowered),
         )
+        path_needles = sorted(variants)
+        path_match = or_(*[_sql_path_contains_literal(n) for n in path_needles]) if path_needles else None
+        broad = or_(name_match, path_match) if path_match is not None else name_match
+
+        rows = base_query.filter(broad).order_by(Recording.uploaded_at.desc()).all()
+        rows = [r for r in rows if _recording_matches_camera_variants(r, variants)]
+        seen_ids: set[int] = set()
+        deduped: list[Recording] = []
+        for r in rows:
+            if r.id not in seen_ids:
+                seen_ids.add(r.id)
+                deduped.append(r)
+        rows = deduped
     else:
         # New mode: fetch most recently uploaded rows with optional time window.
         query = base_query
@@ -966,6 +1066,8 @@ def recordings_for_processing(
             query = query.filter(Recording.uploaded_at >= cutoff)
 
         rows = query.order_by(Recording.uploaded_at.desc()).limit(recent_limit).all()
+
+    rows = _dedupe_recordings_keep_first_per_camera(rows)
 
     if not rows:
         raise HTTPException(status_code=404, detail="No recordings found")
