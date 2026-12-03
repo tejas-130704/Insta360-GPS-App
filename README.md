@@ -27,7 +27,9 @@ cd sdkdemo2
 
 ## Backend deployment
 
-See `backend/README.md` for local run and Cloud Run + Cloud SQL deployment steps.
+See `backend/README.md` for local run and Cloud Run + Cloud SQL deployment.
+
+**GCP backend:** `drishti-s2p-app` — `https://survey360-backend-h3zvuuu25q-el.a.run.app/` (see `backend/README.md` for deploy and org-policy notes).
 
 ## GPS + IMU rollout notes
 
@@ -44,3 +46,4 @@ Suggested field validation matrix before full rollout:
 - Walking capture (moderate movement with turns).
 - Vehicle capture (high-speed segments).
 - Weak GPS signal area (urban canyon / intermittent fixes).
+# Insta360-GPS-App
