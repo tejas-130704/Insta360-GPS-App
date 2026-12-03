@@ -189,7 +189,7 @@
     <string name="capture_setting_pano_exposure_mode_light">Standard</string>
     <string name="capture_setting_pano_exposure_mode_lsolated">Isolated Exposure</string>
 
-    <string name="capture_setting_burst_capture_text">%d shots / %d seconds</string>
+    <string name="capture_setting_burst_capture_text">%1$d shots / %2$d seconds</string>
 
     <string name="capture_setting_photo_hdr_type_aeb">Auto Exposure Bracketing</string>
 
@@ -205,7 +205,7 @@
     <string name="album_deleting_works">Deleting album files</string>
     <string name="album_deleting_works_failed">Failed to delete album files</string>
     <string name="album_deleting_works_success">Deleted album files successfully</string>
-    <string name="album_downloading_works">Downloading album file %d: %d%%(%s)</string>
+    <string name="album_downloading_works">Downloading album file %1$d: %2$d%%(%3$s)</string>
     <string name="album_downloading_works_failed">Failed to download album files</string>
     <string name="album_downloading_works_success">Downloaded album files successfully</string>
     <string name="album_enum_download">Download</string>

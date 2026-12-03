@@ -112,14 +112,15 @@ class ConnectViewModel : BaseViewModel() {
         emitEvent(ConnectEvent.ConnectDeviceEvent(EventStatus.START, InstaCameraManager.CONNECT_TYPE_WIFI))
         val cameraWifiPrefix = CameraWifiPrefix.getCameraWifiPrefixByName(connectedWiFiSsid)
         val cameraType: CameraType = cameraWifiPrefix.cameraTypeV2
-        if (cameraType == CameraType.UNKNOWN) {
+        if (cameraType == CameraType.UNKNOWN && NetworkManager.cameraNet == null) {
             emitEvent(ConnectEvent.ConnectDeviceEvent(EventStatus.FAILED, InstaCameraManager.CONNECT_TYPE_WIFI, ERROR_CODE_CAMERA_WIFI_NOT_CONNECTED))
             return
         }
-        if (!instaCameraManager.supportCameraType.contains(cameraType)) {
+        if (cameraType != CameraType.UNKNOWN && !instaCameraManager.supportCameraType.contains(cameraType)) {
             emitEvent(ConnectEvent.ConnectDeviceEvent(EventStatus.FAILED, InstaCameraManager.CONNECT_TYPE_WIFI, ERROR_CODE_CAMERA_NOT_SUPPORT))
             return
         }
+        bindNetwork()
         isConnectingWiFi = true
         instaCameraManager.openCamera(InstaCameraManager.CONNECT_TYPE_WIFI)
     }
@@ -187,17 +188,9 @@ class ConnectViewModel : BaseViewModel() {
         }
     }
 
-    private fun bindNetwork(): Boolean = kotlin.runCatching {
-        logger.d("bindNetwork")
-        NetworkManager.cameraNet?.let {
-            val result = connectivityManager.bindProcessToNetwork(it)
-            instaCameraManager.setNetIdToCamera(it.networkHandle)
-            logger.d("wiFiNetwork bind result $result")
-            return@runCatching result
-        } ?: throw IllegalStateException("WiFi network is null")
-    }.onFailure {
-        logger.d("wiFiNetwork bind exception  ${it.message}")
-    }.getOrDefault(false)
+    private fun bindNetwork(): Boolean {
+        return NetworkManager.bindCameraNetwork()
+    }
 
     private suspend fun connectSystemWifi(ssid: String, pwd: String): Boolean {
         logger.d("connectSystemWiFi  ssid=$ssid   password=$pwd")

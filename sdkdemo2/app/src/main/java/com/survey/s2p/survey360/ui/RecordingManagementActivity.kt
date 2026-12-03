@@ -21,7 +21,15 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+import androidx.lifecycle.ViewModelProvider
+
 class RecordingManagementActivity : BaseActivity<ActivityRecordingManagementBinding, com.survey.s2p.base.BaseViewModel>() {
+    override fun createViewBinding(): ActivityRecordingManagementBinding =
+        ActivityRecordingManagementBinding.inflate(layoutInflater)
+
+    override fun createActivityViewModel(): com.survey.s2p.base.BaseViewModel =
+        ViewModelProvider(this)[com.survey.s2p.base.BaseViewModel::class.java]
+
     private var surveyId: Long = -1
     private val uploadingRecordingIds = mutableSetOf<Long>()
     private val adapter = RecordingAdapter(

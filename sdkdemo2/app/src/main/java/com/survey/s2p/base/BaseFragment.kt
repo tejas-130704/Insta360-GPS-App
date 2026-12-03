@@ -37,10 +37,13 @@ abstract class BaseFragment<T : ViewBinding, V : BaseViewModel> : Fragment() {
         ImmersionBar.with(this).init()
     }
 
+    protected open fun createViewBinding(inflater: LayoutInflater, container: ViewGroup?): T? = null
+    protected open fun createFragmentViewModel(): V? = null
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         logger.d("[lifecycle] " + javaClass.simpleName + " onCreateView")
-        this.binding = createBinding(javaClass, inflater, 0, container)
-        this.viewModel = createViewModel(this, 1)
+        this.binding = createViewBinding(inflater, container) ?: createBinding(javaClass, inflater, 0, container)
+        this.viewModel = createFragmentViewModel() ?: createViewModel(this, 1)
         return binding.root
     }
 

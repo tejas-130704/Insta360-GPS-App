@@ -11,11 +11,20 @@ import com.survey.s2p.InstaApp
 val connectedWiFiSsid: String
     get() {
         val wifiManager = InstaApp.instance.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        var ssid = wifiManager.connectionInfo.ssid
-        if (ssid != null && ssid.startsWith("\"") && ssid.endsWith("\"")) {
-            ssid = ssid.substring(1, ssid.length - 1)
+        val rawSsid = runCatching { wifiManager.connectionInfo?.ssid }.getOrNull()
+        if (!rawSsid.isNullOrBlank() && rawSsid != "<unknown ssid>") {
+            return rawSsid.removeSurrounding("\"")
         }
-        return ssid
+        val net = com.survey.s2p.util.NetworkManager.cameraNet
+        if (net != null) {
+            val caps = runCatching { connectivityManager.getNetworkCapabilities(net) }.getOrNull()
+            val info = caps?.transportInfo as? android.net.wifi.WifiInfo
+            val capsSsid = info?.ssid?.removeSurrounding("\"")
+            if (!capsSsid.isNullOrBlank() && capsSsid != "<unknown ssid>") {
+                return capsSsid
+            }
+        }
+        return rawSsid?.removeSurrounding("\"") ?: ""
     }
 
 

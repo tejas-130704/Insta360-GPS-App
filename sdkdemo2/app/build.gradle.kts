@@ -8,7 +8,7 @@ android {
     namespace = "com.survey.s2p"
     compileSdk = 35
     val debugApiBaseUrl = (project.findProperty("SURVEY_API_BASE_URL_DEBUG") as String?) ?: "http://192.168.1.55:8000/"
-    val releaseApiBaseUrl = (project.findProperty("SURVEY_API_BASE_URL_RELEASE") as String?) ?: "https://replace-with-cloud-run-url/"
+    val releaseApiBaseUrl = (project.findProperty("SURVEY_API_BASE_URL_RELEASE") as String?) ?: "https://survey360-backend-zg7yhwv6aa-el.a.run.app/"
 
     defaultConfig {
         applicationId = "com.survey.s2p"
@@ -16,7 +16,7 @@ android {
         targetSdk = 35
         versionCode = 58
         versionName = libs.versions.insta.get()
-        multiDexEnabled = true
+        // multiDexEnabled not needed — minSdk 29 handles multi-DEX natively
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             //noinspection ChromeOsAbiSupport
@@ -26,6 +26,9 @@ android {
     }
 
     packaging {
+        jniLibs {
+            pickFirsts += listOf("**/*.so")
+        }
         resources {
             excludes += listOf(
                 "META-INF/rxjava.properties"
@@ -49,6 +52,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            isShrinkResources = false
             signingConfig = signingConfigs.getByName("release")
             buildConfigField("String", "SURVEY_API_BASE_URL", "\"$releaseApiBaseUrl\"")
             buildConfigField("boolean", "ENABLE_FILTER_DEBUG_PANEL", "false")
@@ -114,9 +118,17 @@ dependencies {
     implementation(libs.converter.gson)
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging)
+    implementation("com.google.android.gms:play-services-location:21.3.0")
 
-    implementation(libs.insta.camera)
-    implementation(libs.insta.media)
+    implementation(libs.insta.camera) {
+        exclude(group = "com.arashivision.sdk", module = "snpe")
+        exclude(group = "com.arashivision.sdk", module = "bmgmedia")
+    }
+    implementation(libs.insta.media) {
+        exclude(group = "com.arashivision.sdk", module = "snpe")
+        exclude(group = "com.arashivision.sdk", module = "bmgmedia")
+    }
 
     implementation(files("libs/glide_transformations.jar"))
+    implementation(files("libs/bmgmedia.jar"))
 }

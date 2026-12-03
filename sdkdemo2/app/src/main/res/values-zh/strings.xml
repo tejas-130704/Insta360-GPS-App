@@ -189,7 +189,7 @@
     <string name="capture_setting_pano_exposure_mode_light">标准</string>
     <string name="capture_setting_pano_exposure_mode_lsolated">独立曝光</string>
 
-    <string name="capture_setting_burst_capture_text">%d张/%d秒</string>
+    <string name="capture_setting_burst_capture_text">%1$d张/%2$d秒</string>
 
     <string name="capture_setting_photo_hdr_type_aeb">自动包围曝光</string>
 
@@ -205,7 +205,7 @@
     <string name="album_deleting_works">正在删除相册文件</string>
     <string name="album_deleting_works_failed">删除相册文件失败</string>
     <string name="album_deleting_works_success">删除相册文件成功</string>
-    <string name="album_downloading_works">正在下载第%d个相册文件：%d%%(%s)</string>
+    <string name="album_downloading_works">正在下载第%1$d个相册文件：%2$d%%(%3$s)</string>
     <string name="album_downloading_works_failed">下载相册文件失败</string>
     <string name="album_downloading_works_success">下载相册文件成功</string>
     <string name="album_enum_download">下载</string>

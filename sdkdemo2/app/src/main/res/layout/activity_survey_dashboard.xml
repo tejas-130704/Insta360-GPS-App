@@ -3,73 +3,159 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/ios_bg"
     android:orientation="vertical"
-    android:padding="10dp">
+    android:paddingStart="14dp"
+    android:paddingTop="12dp"
+    android:paddingEnd="14dp"
+    android:paddingBottom="8dp">
 
-    <TextView
-        android:id="@+id/tv_title_dashboard"
+    <!-- Top Header & Survey Badge -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="DASHBOARD"
-        android:textStyle="bold"
-        android:textSize="20sp"
-        android:gravity="center_horizontal"
-        android:textAlignment="center" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-    <TextView
-        android:id="@+id/tv_survey_name"
+        <TextView
+            android:id="@+id/tv_title_dashboard"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:text="Dashboard"
+            android:textColor="@color/ios_text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/tv_survey_name"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_ios_badge_neutral"
+            android:drawableStart="@drawable/ic_ios_location"
+            android:drawablePadding="4dp"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:maxWidth="200dp"
+            android:maxLines="1"
+            android:paddingStart="10dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="4dp"
+            android:textColor="@color/ios_primary"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+    </LinearLayout>
+
+    <!-- Status Information Card -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:textStyle="bold"
-        android:gravity="center_horizontal"
-        android:textAlignment="center"
-        android:singleLine="true"
-        android:ellipsize="end" />
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_ios_card"
+        android:elevation="1dp"
+        android:orientation="vertical"
+        android:padding="12dp">
 
-    <TextView
-        android:id="@+id/tv_camera_status"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:gravity="center_horizontal"
-        android:textAlignment="center" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
 
-    <TextView
-        android:id="@+id/tv_gps_status"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_horizontal"
-        android:textAlignment="center" />
+            <TextView
+                android:id="@+id/tv_camera_status"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:drawableStart="@drawable/ic_ios_camera"
+                android:drawablePadding="6dp"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif"
+                android:maxLines="1"
+                android:textColor="@color/ios_text_secondary"
+                android:textSize="12sp" />
 
-    <TextView
-        android:id="@+id/tv_recording_state"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Recording: OFF"
-        android:gravity="center_horizontal"
-        android:textAlignment="center" />
+            <TextView
+                android:id="@+id/tv_gps_status"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:drawableStart="@drawable/ic_ios_location"
+                android:drawablePadding="6dp"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif"
+                android:maxLines="1"
+                android:textColor="@color/ios_text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
 
-    <TextView
-        android:id="@+id/tv_live_gps"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Live GPS: waiting..."
-        android:gravity="center_horizontal"
-        android:textAlignment="center" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
 
-    <Button
+            <TextView
+                android:id="@+id/tv_recording_state"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:drawableStart="@drawable/ic_ios_video"
+                android:drawablePadding="6dp"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:text="Recording: OFF"
+                android:textColor="@color/ios_text_primary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tv_live_gps"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif"
+                android:maxLines="1"
+                android:text="Live GPS: waiting..."
+                android:textColor="@color/ios_text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+    </LinearLayout>
+
+    <!-- Camera Connections Button -->
+    <androidx.appcompat.widget.AppCompatButton
         android:id="@+id/btn_reconnect_camera"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="40dp"
         android:layout_marginTop="8dp"
-        android:text="Camera Connections" />
+        android:background="@drawable/bg_ios_btn_secondary"
+        android:drawableStart="@drawable/ic_ios_refresh"
+        android:drawablePadding="6dp"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:text="Camera Connections"
+        android:textAllCaps="false"
+        android:textColor="@color/ios_primary"
+        android:textSize="14sp"
+        android:textStyle="bold" />
 
+    <!-- Camera Preview Viewport -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="10dp"
-        android:layout_weight="1">
+        android:layout_marginTop="8dp"
+        android:layout_weight="1"
+        android:background="#FF000000">
 
         <com.arashivision.sdkmedia.player.capture.InstaCapturePlayerView
             android:id="@+id/capture_player_view"
@@ -85,26 +171,29 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="center"
-            android:text="Connect Insta360 camera to view live feed" />
+            android:padding="20dp"
+            android:text="Connect Insta360 camera to view live feed"
+            android:textColor="#B3FFFFFF"
+            android:textSize="14sp" />
 
-        <!-- Camera status indicators overlayed on top-right of preview -->
+        <!-- Camera telemetry overlay (top-right) -->
         <LinearLayout
             android:id="@+id/camera_status_overlay"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="top|end"
+            android:layout_margin="8dp"
+            android:background="@drawable/bg_ios_camera_pill"
             android:orientation="vertical"
-            android:padding="6dp"
-            android:layout_margin="6dp"
-            android:background="#66000000">
+            android:padding="8dp">
 
             <TextView
                 android:id="@+id/tv_camera_battery"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Battery: --%"
-                android:textColor="@android:color/white"
-                android:textSize="12sp" />
+                android:textColor="@color/white"
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/tv_camera_temperature"
@@ -112,28 +201,29 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:text="Temp: --"
-                android:textColor="@android:color/white"
-                android:textSize="12sp" />
+                android:textColor="@color/white"
+                android:textSize="11sp" />
 
         </LinearLayout>
 
+        <!-- Recording telemetry overlay (top-left) -->
         <LinearLayout
             android:id="@+id/recording_stats_overlay"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="top|start"
+            android:layout_margin="8dp"
+            android:background="@drawable/bg_ios_camera_pill"
             android:orientation="vertical"
-            android:padding="6dp"
-            android:layout_margin="6dp"
-            android:background="#66000000">
+            android:padding="8dp">
 
             <TextView
                 android:id="@+id/tv_recording_time"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Time: 00:00"
-                android:textColor="@android:color/white"
-                android:textSize="12sp" />
+                android:textColor="@color/white"
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/tv_recording_distance"
@@ -141,39 +231,77 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:text="Distance: 0.0 m"
-                android:textColor="@android:color/white"
-                android:textSize="12sp" />
+                android:textColor="@color/white"
+                android:textSize="11sp" />
         </LinearLayout>
+
     </FrameLayout>
 
-    <Button
-        android:id="@+id/btn_start_recording"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Start Recording" />
-
-    <Button
-        android:id="@+id/btn_stop_recording"
+    <!-- Recording Control Actions -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="Stop Recording" />
+        android:orientation="horizontal">
 
-    <Button
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btn_start_recording"
+            android:layout_width="0dp"
+            android:layout_height="46dp"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_ios_btn_primary"
+            android:fontFamily="sans-serif-medium"
+            android:text="Start Recording"
+            android:textAllCaps="false"
+            android:textColor="@color/white"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btn_stop_recording"
+            android:layout_width="0dp"
+            android:layout_height="46dp"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_ios_btn_danger"
+            android:fontFamily="sans-serif-medium"
+            android:text="Stop Recording"
+            android:textAllCaps="false"
+            android:textColor="@color/white"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+    </LinearLayout>
+
+    <androidx.appcompat.widget.AppCompatButton
         android:id="@+id/btn_manage_recordings"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="Manage Recordings" />
+        android:layout_height="46dp"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/bg_ios_btn_secondary"
+        android:drawableStart="@drawable/ic_ios_video"
+        android:drawablePadding="8dp"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:text="Manage Recordings"
+        android:textAllCaps="false"
+        android:textColor="@color/ios_primary"
+        android:textSize="14sp"
+        android:textStyle="bold" />
 
+    <!-- Footer -->
     <TextView
         android:id="@+id/tv_footer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_horizontal"
-        android:textAlignment="center"
-        android:textSize="11sp"
-        android:text="@string/powered_by_footer"
         android:paddingTop="4dp"
-        android:paddingBottom="6dp" />
+        android:paddingBottom="4dp"
+        android:text="@string/powered_by_footer"
+        android:textColor="@color/ios_text_tertiary"
+        android:textSize="10sp" />
+
 </LinearLayout>

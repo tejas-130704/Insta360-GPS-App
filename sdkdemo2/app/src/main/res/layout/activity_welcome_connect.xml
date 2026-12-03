@@ -2,65 +2,140 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/ios_bg"
     android:orientation="vertical"
     android:padding="20dp">
 
-    <TextView
-        android:id="@+id/tv_greeting"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:textSize="22sp"
-        android:textStyle="bold"
-        android:gravity="center_horizontal"
-        android:textAlignment="center" />
-
-    <Button
-        android:id="@+id/btn_connect_wifi"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:text="Connect via WiFi" />
-
-    <Button
-        android:id="@+id/btn_connect_usb"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:text="Connect via USB" />
-
-    <Button
-        android:id="@+id/btn_disconnect_camera"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:text="Disconnect Camera" />
-
-    <Button
-        android:id="@+id/btn_continue_surveys"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:text="Continue to Surveys (without camera)" />
-
-    <TextView
-        android:id="@+id/tv_status"
+    <!-- Header / Welcome Card -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:text="Waiting for camera connection..."
-        android:gravity="center_horizontal"
-        android:textAlignment="center" />
+        android:background="@drawable/bg_ios_card"
+        android:elevation="1dp"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <ImageView
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:background="@drawable/bg_ios_icon_circle"
+            android:contentDescription="User"
+            android:padding="12dp"
+            android:src="@drawable/ic_ios_person" />
+
+        <TextView
+            android:id="@+id/tv_greeting"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:textColor="@color/ios_text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="sans-serif"
+            android:text="Ready for 360 field survey"
+            android:textColor="@color/ios_text_secondary"
+            android:textSize="14sp" />
+
+    </LinearLayout>
+
+    <!-- Camera Status Card -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:background="@drawable/bg_ios_card"
+        android:elevation="1dp"
+        android:orientation="vertical"
+        android:padding="18dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:text="CAMERA STATUS"
+            android:textColor="@color/ios_text_secondary"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:fontFamily="sans-serif"
+            android:gravity="start|center_vertical"
+            android:text="Waiting for camera connection..."
+            android:textColor="@color/ios_text_primary"
+            android:textSize="15sp" />
+
+    </LinearLayout>
+
+    <!-- Primary Action: Continue -->
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/btn_continue_surveys"
+        android:layout_width="match_parent"
+        android:layout_height="50dp"
+        android:layout_marginTop="20dp"
+        android:background="@drawable/bg_ios_btn_primary"
+        android:fontFamily="sans-serif-medium"
+        android:text="Continue to Surveys"
+        android:textAllCaps="false"
+        android:textColor="@color/white"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <!-- Legacy connection buttons (hidden by WelcomeConnectActivity.kt) -->
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/btn_connect_wifi"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone"
+        android:text="Connect via WiFi" />
+
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/btn_connect_usb"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone"
+        android:text="Connect via USB" />
+
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/btn_disconnect_camera"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone"
+        android:text="Disconnect Camera" />
 
     <Space
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1" />
 
-    <Button
+    <!-- Logout Button -->
+    <androidx.appcompat.widget.AppCompatButton
         android:id="@+id/btn_logout"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Logout" />
+        android:layout_height="48dp"
+        android:layout_marginBottom="12dp"
+        android:background="@drawable/bg_ios_btn_danger_tint"
+        android:drawableStart="@drawable/ic_ios_logout"
+        android:drawablePadding="8dp"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:text="Logout"
+        android:textAllCaps="false"
+        android:textColor="@color/ios_destructive"
+        android:textSize="15sp" />
 
 </LinearLayout>

@@ -1,62 +1,171 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="@color/ios_bg"
+    android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="20dp">
+        android:paddingStart="20dp"
+        android:paddingTop="16dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="24dp">
 
-        <Button
-            android:id="@+id/btn_back"
-            android:layout_width="wrap_content"
+        <!-- Top Navigation Bar -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Back" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <EditText
-            android:id="@+id/et_area"
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btn_back"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:drawableStart="@drawable/ic_ios_chevron_left"
+                android:drawablePadding="2dp"
+                android:fontFamily="sans-serif-medium"
+                android:minWidth="0dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="12dp"
+                android:text="Back"
+                android:textAllCaps="false"
+                android:textColor="@color/ios_primary"
+                android:textSize="16sp" />
+
+        </LinearLayout>
+
+        <!-- Screen Title -->
+        <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:hint="Area / locality name" />
+            android:fontFamily="sans-serif-medium"
+            android:text="New Survey"
+            android:textColor="@color/ios_text_primary"
+            android:textSize="28sp"
+            android:textStyle="bold" />
 
-        <EditText
-            android:id="@+id/et_district"
+        <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:hint="District" />
+            android:layout_marginTop="4dp"
+            android:fontFamily="sans-serif"
+            android:text="Enter locality and administrative details"
+            android:textColor="@color/ios_text_secondary"
+            android:textSize="14sp" />
 
-        <EditText
-            android:id="@+id/et_pin_code"
+        <!-- Form Inset Card -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:hint="Pin Code"
-            android:inputType="number" />
+            android:layout_marginTop="20dp"
+            android:background="@drawable/bg_ios_card"
+            android:elevation="1dp"
+            android:orientation="vertical"
+            android:padding="16dp">
 
-        <EditText
-            android:id="@+id/et_state"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:hint="State" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:fontFamily="sans-serif-medium"
+                android:text="LOCATION INFORMATION"
+                android:textColor="@color/ios_text_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
-        <Button
+            <EditText
+                android:id="@+id/et_area"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_ios_input"
+                android:drawableStart="@drawable/ic_ios_location"
+                android:drawablePadding="12dp"
+                android:hint="Area / Locality Name"
+                android:importantForAutofill="no"
+                android:inputType="textCapWords"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:textColor="@color/ios_text_primary"
+                android:textColorHint="@color/ios_text_tertiary"
+                android:textSize="15sp" />
+
+            <EditText
+                android:id="@+id/et_district"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_ios_input"
+                android:hint="District"
+                android:importantForAutofill="no"
+                android:inputType="textCapWords"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:textColor="@color/ios_text_primary"
+                android:textColorHint="@color/ios_text_tertiary"
+                android:textSize="15sp" />
+
+            <EditText
+                android:id="@+id/et_pin_code"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_ios_input"
+                android:hint="PIN Code"
+                android:importantForAutofill="no"
+                android:inputType="number"
+                android:maxLength="10"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:textColor="@color/ios_text_primary"
+                android:textColorHint="@color/ios_text_tertiary"
+                android:textSize="15sp" />
+
+            <EditText
+                android:id="@+id/et_state"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_ios_input"
+                android:hint="State"
+                android:importantForAutofill="no"
+                android:inputType="textCapWords"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:textColor="@color/ios_text_primary"
+                android:textColorHint="@color/ios_text_tertiary"
+                android:textSize="15sp" />
+
+        </LinearLayout>
+
+        <!-- Save Button -->
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btn_save_survey"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:text="Save Survey" />
+            android:layout_height="50dp"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/bg_ios_btn_primary"
+            android:fontFamily="sans-serif-medium"
+            android:text="Save Survey"
+            android:textAllCaps="false"
+            android:textColor="@color/white"
+            android:textSize="16sp"
+            android:textStyle="bold" />
 
+        <!-- Error Message -->
         <TextView
             android:id="@+id/tv_error"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:textColor="@android:color/holo_red_dark" />
+            android:layout_marginTop="10dp"
+            android:gravity="center"
+            android:textColor="@color/ios_destructive"
+            android:textSize="13sp" />
 
     </LinearLayout>
 </ScrollView>

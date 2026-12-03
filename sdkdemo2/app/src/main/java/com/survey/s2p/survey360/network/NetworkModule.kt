@@ -14,12 +14,18 @@ object NetworkModule {
         get() = BuildConfig.SURVEY_API_BASE_URL
 
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        val builder = OkHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
-            .addInterceptor(HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BODY })
-            .build()
+        // Only attach logging interceptor in debug builds — keeps release APK lean
+        // and avoids leaking request/response bodies to logcat in production.
+        if (BuildConfig.DEBUG) {
+            builder.addInterceptor(HttpLoggingInterceptor().apply {
+                level = HttpLoggingInterceptor.Level.BODY
+            })
+        }
+        builder.build()
     }
 
     val api: SurveyApiService by lazy {

@@ -1,65 +1,148 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="@color/ios_bg"
+    android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
         android:orientation="vertical"
-        android:padding="20dp">
+        android:paddingStart="24dp"
+        android:paddingTop="36dp"
+        android:paddingEnd="24dp"
+        android:paddingBottom="36dp">
+
+        <!-- App Branding -->
+        <ImageView
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:layout_marginTop="16dp"
+            android:contentDescription="@string/app_name"
+            android:src="@drawable/app_logo" />
 
         <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Survey 360"
-            android:textSize="28sp"
-            android:textStyle="bold"
-            android:gravity="center_horizontal"
-            android:textAlignment="center" />
-
-        <EditText
-            android:id="@+id/et_name"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:hint="Name" />
-
-        <EditText
-            android:id="@+id/et_email"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:hint="Email"
-            android:inputType="textEmailAddress" />
-
-        <EditText
-            android:id="@+id/et_password"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:hint="Password"
-            android:inputType="textPassword" />
-
-        <Button
-            android:id="@+id/btn_auth_action"
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="Login" />
+            android:fontFamily="sans-serif-medium"
+            android:text="Survey 360"
+            android:textColor="@color/ios_text_primary"
+            android:textSize="28sp"
+            android:textStyle="bold" />
 
-        <Button
-            android:id="@+id/btn_mode_toggle"
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="sans-serif"
+            android:text="Professional 360° Survey &amp; Mapping"
+            android:textColor="@color/ios_text_secondary"
+            android:textSize="14sp" />
+
+        <!-- Form Card Container -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Create account" />
+            android:layout_marginTop="28dp"
+            android:background="@drawable/bg_ios_card"
+            android:elevation="1dp"
+            android:orientation="vertical"
+            android:padding="16dp">
 
+            <EditText
+                android:id="@+id/et_name"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_ios_input"
+                android:drawableStart="@drawable/ic_ios_person"
+                android:drawablePadding="12dp"
+                android:hint="Full Name"
+                android:importantForAutofill="no"
+                android:inputType="textPersonName"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:textColor="@color/ios_text_primary"
+                android:textColorHint="@color/ios_text_tertiary"
+                android:textSize="15sp"
+                android:visibility="gone" />
+
+            <EditText
+                android:id="@+id/et_email"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_ios_input"
+                android:drawableStart="@drawable/ic_ios_mail"
+                android:drawablePadding="12dp"
+                android:hint="Email Address"
+                android:importantForAutofill="no"
+                android:inputType="textEmailAddress"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:textColor="@color/ios_text_primary"
+                android:textColorHint="@color/ios_text_tertiary"
+                android:textSize="15sp" />
+
+            <EditText
+                android:id="@+id/et_password"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_ios_input"
+                android:drawableStart="@drawable/ic_ios_lock"
+                android:drawablePadding="12dp"
+                android:hint="Password"
+                android:importantForAutofill="no"
+                android:inputType="textPassword"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:textColor="@color/ios_text_primary"
+                android:textColorHint="@color/ios_text_tertiary"
+                android:textSize="15sp" />
+
+        </LinearLayout>
+
+        <!-- Primary Action Button -->
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btn_auth_action"
+            android:layout_width="match_parent"
+            android:layout_height="50dp"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/bg_ios_btn_primary"
+            android:fontFamily="sans-serif-medium"
+            android:text="Login"
+            android:textAllCaps="false"
+            android:textColor="@color/white"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <!-- Toggle Mode Button -->
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btn_mode_toggle"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:layout_marginTop="10dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:fontFamily="sans-serif"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:text="Create account / switch user"
+            android:textAllCaps="false"
+            android:textColor="@color/ios_primary"
+            android:textSize="14sp" />
+
+        <!-- Error Banner -->
         <TextView
             android:id="@+id/tv_error"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:textColor="@android:color/holo_red_dark" />
+            android:layout_marginTop="12dp"
+            android:gravity="center"
+            android:textColor="@color/ios_destructive"
+            android:textSize="13sp" />
+
     </LinearLayout>
 </ScrollView>

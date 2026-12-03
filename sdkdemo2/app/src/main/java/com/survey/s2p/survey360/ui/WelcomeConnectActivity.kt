@@ -19,7 +19,15 @@ import com.arashivision.sdkcamera.camera.InstaCameraManager
 import com.hjq.permissions.Permission
 import com.hjq.permissions.XXPermissions
 
+import androidx.lifecycle.ViewModelProvider
+
 class WelcomeConnectActivity : BaseActivity<ActivityWelcomeConnectBinding, ConnectViewModel>() {
+    override fun createViewBinding(): ActivityWelcomeConnectBinding =
+        ActivityWelcomeConnectBinding.inflate(layoutInflater)
+
+    override fun createActivityViewModel(): ConnectViewModel =
+        ViewModelProvider(this)[ConnectViewModel::class.java]
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         runCatching { checkPermissions() }

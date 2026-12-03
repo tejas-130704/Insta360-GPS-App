@@ -10,18 +10,19 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 data class OnlineGpsFilterConfig(
-    val hardMaxSpeedMps: Double = 50.0,
-    val minSpikeLegM: Double = 20.0,
+    val hardMaxSpeedMps: Double = 20.0,
+    val maxAcceptableAccuracyMeters: Float = 22.0f,
+    val minSpikeLegM: Double = 15.0,
     val reconnectMaxM: Double = 35.0,
     val triangleRatioThreshold: Double = 2.8,
     val minTurnAngleDeg: Double = 120.0,
-    val maxLineDeviationM: Double = 22.0,
+    val maxLineDeviationM: Double = 20.0,
     val minTimeGapMs: Long = 250L,
-    val microSpikeLineDevM: Double = 6.0,
-    val microSmallMoveM: Double = 1.2,
+    val microSpikeLineDevM: Double = 5.0,
+    val microSmallMoveM: Double = 1.0,
     val smoothWindow: Int = 3,
     val smoothShiftCapM: Double = 4.0,
-    val stationaryHoldRadiusM: Double = 2.5,
+    val stationaryHoldRadiusM: Double = 1.5,
 )
 
 data class OnlineGpsFilterStats(
@@ -57,6 +58,10 @@ class OnlineGpsFilter(
             rejectedPoints += 1
             return emptyList()
         }
+        if (raw.accuracyMeters > cfg.maxAcceptableAccuracyMeters && raw.accuracyMeters > 0f) {
+            rejectedPoints += 1
+            return emptyList()
+        }
         if (pending.isNotEmpty()) {
             val prev = pending.last()
             val dt = raw.capturedAtEpochMs - prev.capturedAtEpochMs
@@ -70,7 +75,7 @@ class OnlineGpsFilter(
                 return emptyList()
             }
             val speed = dist / max(dt / 1000.0, 1e-3)
-            if (speed > cfg.hardMaxSpeedMps * 2.0) {
+            if (speed > cfg.hardMaxSpeedMps * 1.5) {
                 rejectedPoints += 1
                 return emptyList()
             }

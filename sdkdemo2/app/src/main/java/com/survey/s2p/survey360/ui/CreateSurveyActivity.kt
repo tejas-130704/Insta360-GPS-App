@@ -58,7 +58,7 @@ class CreateSurveyActivity : AppCompatActivity() {
         val footer = TextView(this).apply {
             text = getString(R.string.powered_by_footer)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            setTextColor(0x99FFFFFF.toInt())
+            setTextColor(0x991C1C1E.toInt())
             gravity = Gravity.CENTER
             setPadding(0, dp(4), 0, dp(6))
         }

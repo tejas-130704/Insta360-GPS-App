@@ -2,72 +2,168 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:padding="16dp">
+    android:background="@color/ios_bg"
+    android:orientation="vertical">
 
+    <!-- Top Navigation Header -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="20dp"
+        android:paddingTop="16dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="8dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:contentDescription="User"
+                android:src="@drawable/ic_ios_person" />
+
+            <TextView
+                android:id="@+id/tv_surveyor"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:textColor="@color/ios_text_secondary"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btn_logout"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:background="@drawable/bg_ios_btn_danger_tint"
+            android:drawableStart="@drawable/ic_ios_logout"
+            android:drawablePadding="4dp"
+            android:fontFamily="sans-serif-medium"
+            android:minWidth="0dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="Logout"
+            android:textAllCaps="false"
+            android:textColor="@color/ios_destructive"
+            android:textSize="13sp" />
+
+    </LinearLayout>
+
+    <!-- Large Title -->
     <TextView
         android:id="@+id/tv_title_surveys"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="SURVEYS"
-        android:textStyle="bold"
-        android:textSize="20sp"
-        android:gravity="center_horizontal"
-        android:textAlignment="center" />
+        android:fontFamily="sans-serif-medium"
+        android:paddingStart="20dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="12dp"
+        android:text="Surveys"
+        android:textColor="@color/ios_text_primary"
+        android:textSize="28sp"
+        android:textStyle="bold" />
 
-    <TextView
-        android:id="@+id/tv_surveyor"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:textStyle="bold"
-        android:gravity="center_horizontal"
-        android:textAlignment="center" />
-
-    <Button
-        android:id="@+id/btn_logout"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:text="Logout" />
-
-    <Button
+    <!-- Create New Survey Action Button -->
+    <androidx.appcompat.widget.AppCompatButton
         android:id="@+id/btn_create_survey"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:text="Create New Survey" />
+        android:layout_height="50dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="12dp"
+        android:background="@drawable/bg_ios_btn_primary"
+        android:drawableStart="@drawable/ic_ios_plus"
+        android:drawablePadding="8dp"
+        android:elevation="1dp"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:text="Create New Survey"
+        android:textAllCaps="false"
+        android:textColor="@color/white"
+        android:textSize="16sp"
+        android:textStyle="bold" />
 
-    <Button
+    <!-- Legacy reconnect camera button (hidden by SurveyListActivity.kt) -->
+    <androidx.appcompat.widget.AppCompatButton
         android:id="@+id/btn_reconnect_camera"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:visibility="gone"
         android:text="Reconnect Camera (WiFi/USB)" />
 
-    <TextView
+    <!-- Empty State -->
+    <LinearLayout
         android:id="@+id/tv_empty"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:text="No surveys yet"
-        android:visibility="gone" />
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="32dp"
+        android:visibility="gone">
 
+        <ImageView
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:alpha="0.4"
+            android:contentDescription="Empty"
+            android:src="@drawable/ic_ios_folder" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:fontFamily="sans-serif-medium"
+            android:text="No Surveys Yet"
+            android:textColor="@color/ios_text_primary"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:fontFamily="sans-serif"
+            android:gravity="center"
+            android:text="Tap 'Create New Survey' above to start your first area survey."
+            android:textColor="@color/ios_text_secondary"
+            android:textSize="14sp" />
+
+    </LinearLayout>
+
+    <!-- Survey List RecyclerView -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rv_surveys"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="8dp"
-        android:layout_weight="1" />
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:paddingTop="4dp"
+        android:paddingBottom="8dp" />
 
+    <!-- Footer -->
     <TextView
         android:id="@+id/tv_footer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_horizontal"
-        android:textAlignment="center"
-        android:textSize="11sp"
+        android:paddingTop="6dp"
+        android:paddingBottom="8dp"
         android:text="@string/powered_by_footer"
-        android:paddingTop="4dp"
-        android:paddingBottom="6dp" />
+        android:textColor="@color/ios_text_tertiary"
+        android:textSize="11sp" />
+
 </LinearLayout>

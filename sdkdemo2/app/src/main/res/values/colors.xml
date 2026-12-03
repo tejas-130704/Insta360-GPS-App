@@ -4,29 +4,57 @@
     <color name="transparent">#00000000</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <color name="red">#FF0000</color>
+    <color name="red">#FF3B30</color>
 
-    <color name="press">#4D4D4D</color>
-    <color name="unselect">#777777</color>
-    <color name="disable">#888888</color>
+    <color name="press">#E5E5EA</color>
+    <color name="unselect">#8E8E93</color>
+    <color name="disable">#C7C7CC</color>
 
+    <!-- iOS Palette Tokens -->
+    <color name="ios_bg">#F2F2F7</color>
+    <color name="ios_card_bg">#FFFFFF</color>
+    <color name="ios_card_stroke">#E5E5EA</color>
+    <color name="ios_divider">#E5E5EA</color>
+    
+    <color name="ios_primary">#007AFF</color>
+    <color name="ios_primary_pressed">#0056B3</color>
+    <color name="ios_primary_tint">#EBF5FF</color>
+    <color name="ios_primary_tint_pressed">#D6EBFF</color>
+    
+    <color name="ios_text_primary">#1C1C1E</color>
+    <color name="ios_text_secondary">#8E8E93</color>
+    <color name="ios_text_tertiary">#AEAEB2</color>
+    
+    <color name="ios_success">#34C759</color>
+    <color name="ios_success_tint">#E8F8ED</color>
+    
+    <color name="ios_warning">#FF9500</color>
+    <color name="ios_warning_tint">#FFF4E5</color>
+    
+    <color name="ios_destructive">#FF3B30</color>
+    <color name="ios_destructive_pressed">#D32F2F</color>
+    <color name="ios_destructive_tint">#FFECEB</color>
 
-    <color name="main_select_selected">#000000</color>
-    <color name="main_select_normal">#666666</color>
-    <color name="main_button_press">#4F4F4F</color>
-    <color name="main_button_bg">#000000</color>
+    <color name="ios_input_bg">#FFFFFF</color>
+    <color name="ios_input_stroke">#D1D1D6</color>
+    
+    <color name="ios_button_secondary_bg">#E5E5EA</color>
+    <color name="ios_button_secondary_pressed">#D1D1D6</color>
+    <color name="ios_button_secondary_text">#007AFF</color>
 
-    <color name="main_float_bg_color">#80000000</color>
-    <color name="capture_mode_bg">#70000000</color>
+    <!-- Legacy / Compatibility Tokens updated to Light Theme -->
+    <color name="main_select_selected">#007AFF</color>
+    <color name="main_select_normal">#8E8E93</color>
+    <color name="main_button_press">#0056B3</color>
+    <color name="main_button_bg">#007AFF</color>
 
+    <color name="main_float_bg_color">#99000000</color>
+    <color name="capture_mode_bg">#80000000</color>
 
-    <color name="bg_color">#282828</color>
-    <color name="item_bg_color">#444444</color>
+    <color name="bg_color">#F2F2F7</color>
+    <color name="item_bg_color">#FFFFFF</color>
 
-
-    <color name="line">#30444444</color>
-
-    <color name="dialog_bg_color">#80000000</color>
-
+    <color name="line">#E5E5EA</color>
+    <color name="dialog_bg_color">#66000000</color>
 
 </resources>

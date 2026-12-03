@@ -2,8 +2,11 @@ package com.survey.s2p.survey360.ui
 
 import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import androidx.lifecycle.lifecycleScope
+import com.hjq.permissions.Permission
+import com.hjq.permissions.XXPermissions
 import com.survey.s2p.BuildConfig
 import com.arashivision.sdkcamera.camera.preview.GyroData
 import com.survey.s2p.base.BaseActivity
@@ -15,14 +18,16 @@ import com.survey.s2p.pref.Pref
 import com.survey.s2p.survey360.core.CameraReconnectHelper
 import com.survey.s2p.survey360.core.CameraImuTracker
 import com.survey.s2p.survey360.core.FilterDebugSettings
+import com.survey.s2p.survey360.core.GpsKalman
+import com.survey.s2p.survey360.core.GpsLockState
 import com.survey.s2p.survey360.core.GpsPointSample
+import com.survey.s2p.survey360.core.GpsStatusInfo
 import com.survey.s2p.survey360.core.GpsUtils
 import com.survey.s2p.survey360.core.ImuKalmanFilter
 import com.survey.s2p.survey360.core.ImuSample
 import com.survey.s2p.survey360.core.ImuSensorType
 import com.survey.s2p.survey360.core.ImuSource
 import com.survey.s2p.survey360.core.LiveGpsTracker
-import com.survey.s2p.survey360.core.OnlineGpsFilter
 import com.survey.s2p.survey360.core.PhoneImuTracker
 import com.survey.s2p.survey360.data.RecordingEntity
 import com.survey.s2p.survey360.data.RecordingGpsPointEntity
@@ -33,6 +38,7 @@ import com.survey.s2p.survey360.data.SurveyEntity
 import com.survey.s2p.ui.capture.CaptureEvent
 import com.survey.s2p.ui.capture.CaptureViewModel
 import com.survey.s2p.survey360.core.UiSoundManager
+import com.survey.s2p.util.NetworkManager
 import com.arashivision.sdkcamera.camera.InstaCameraManager
 import com.arashivision.sdkcamera.camera.model.CaptureMode
 import com.arashivision.sdkmedia.player.listener.PlayerViewListener
@@ -48,7 +54,15 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
+import androidx.lifecycle.ViewModelProvider
+
 class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, CaptureViewModel>() {
+    override fun createViewBinding(): ActivitySurveyDashboardBinding =
+        ActivitySurveyDashboardBinding.inflate(layoutInflater)
+
+    override fun createActivityViewModel(): CaptureViewModel =
+        ViewModelProvider(this)[CaptureViewModel::class.java]
+
     private var surveyId: Long = -1
     private var surveyAreaNameFromList: String? = null
     private var survey: SurveyEntity? = null
@@ -60,6 +74,7 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
     private var recordingWasInterrupted = false
     private var reconnectJob: Job? = null
     private var reconnectRecoveryRunning = false
+    private var isConnectingWifiCamera = false
     private var pendingRecordingRowId: Long? = null
     /** Set when we create a row for an interrupted recording (interrupt or FINISH); prevents duplicate row. */
     private var recordingRowCreatedForInterruptedSession = false
@@ -88,7 +103,9 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
     private val liveImuSamples: MutableList<ImuSample> = mutableListOf()
     private val lastImuEmitAtEpochMsByStream: MutableMap<String, Long> = mutableMapOf()
     private var latestGpsPoint: GpsPointSample? = null
-    private val gpsFilter = OnlineGpsFilter()
+    private var isGpsLocked = false
+    private var currentGpsStatus: GpsStatusInfo? = null
+    private val gpsKalman = GpsKalman(sigmaA = 1.0, gate = 9.21)
     private val imuFilter = ImuKalmanFilter()
     private var recordingDistanceMeters = 0.0
     private var lastDistancePoint: GpsPointSample? = null
@@ -108,23 +125,93 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
         }
     }
     private val gpsTracker by lazy {
-        LiveGpsTracker { point ->
-            liveGpsPointsRaw.add(point)
-            val emitted = if (FilterDebugSettings.gpsFilterEnabled) gpsFilter.ingest(point) else listOf(point)
-            if (FilterDebugSettings.gpsFilterEnabled && emitted.isEmpty()) {
-                FilterDebugSettings.incGpsRejected()
-            }
-            if (emitted.isEmpty()) return@LiveGpsTracker
-            emitted.forEach { filteredPoint ->
-                FilterDebugSettings.incGpsAccepted()
-                latestGpsPoint = filteredPoint
-                liveGpsPoints.add(filteredPoint)
-                updateRecordingDistance(filteredPoint)
-                runOnUiThread {
-                    binding.tvLiveGps.text = "Live GPS: ${formatGps(filteredPoint.latitude)}, ${formatGps(filteredPoint.longitude)}"
-                    binding.tvRecordingDistance.text = "Distance: ${formatDistanceMeters(recordingDistanceMeters)}"
+        LiveGpsTracker(
+            onPoint = ::handleIncomingGpsPoint,
+            onStatusChanged = ::handleGpsStatusChange
+        )
+    }
+
+    private fun handleGpsStatusChange(status: GpsStatusInfo) {
+        currentGpsStatus = status
+        isGpsLocked = (status.state == GpsLockState.LOCKED)
+        runOnUiThread {
+            when (status.state) {
+                GpsLockState.DISABLED -> {
+                    binding.tvGpsStatus.text = "GPS: OFF"
+                    binding.tvGpsStatus.setTextColor(0xFF000000.toInt())
+                    binding.tvGpsStatus.setBackgroundColor(0x22F44336.toInt()) // light red
+                    if (!activeRecordingStarted) {
+                        binding.tvLiveGps.text = "Live GPS: Disabled in settings"
+                    }
+                }
+                GpsLockState.SEARCHING -> {
+                    binding.tvGpsStatus.text = "GPS: Searching..."
+                    binding.tvGpsStatus.setTextColor(0xFF000000.toInt())
+                    binding.tvGpsStatus.setBackgroundColor(0x22FFC107.toInt()) // yellow
+                    if (!activeRecordingStarted) {
+                        binding.tvLiveGps.text = "Live GPS: Searching for satellites..."
+                    }
+                }
+                GpsLockState.INITIALIZING -> {
+                    val acc = status.accuracyMeters.takeIf { it < 999f }?.toInt()
+                    val accStr = if (acc != null) " (±${acc}m)" else ""
+                    binding.tvGpsStatus.text = "GPS: Initializing$accStr"
+                    binding.tvGpsStatus.setTextColor(0xFF000000.toInt())
+                    binding.tvGpsStatus.setBackgroundColor(0x22FF9800.toInt()) // orange
+                    if (!activeRecordingStarted) {
+                        binding.tvLiveGps.text = "Live GPS: Initializing$accStr (needs ≤15m)"
+                    }
+                }
+                GpsLockState.LOCKED -> {
+                    val acc = status.accuracyMeters.takeIf { it < 999f }?.toInt()
+                    val accStr = if (acc != null) " (±${acc}m)" else ""
+                    binding.tvGpsStatus.text = "GPS: Locked$accStr"
+                    binding.tvGpsStatus.setTextColor(0xFF000000.toInt())
+                    binding.tvGpsStatus.setBackgroundColor(0x2200C853.toInt()) // green
                 }
             }
+        }
+    }
+
+    private fun handleIncomingGpsPoint(point: GpsPointSample) {
+        latestGpsPoint = point
+        val acc = point.accuracyMeters.takeIf { it in 0.001f..998f }?.toInt()
+        val accStr = if (acc != null) " (±${acc}m)" else ""
+
+        runOnUiThread {
+            if (!activeRecordingStarted) {
+                if (isGpsLocked) {
+                    binding.tvLiveGps.text = "Live GPS: ${formatGps(point.latitude)}, ${formatGps(point.longitude)}$accStr"
+                } else {
+                    binding.tvLiveGps.text = "Live GPS: Initializing$accStr (needs ≤15m)"
+                }
+            }
+        }
+
+        if (!activeRecordingStarted) return
+
+        liveGpsPointsRaw.add(point)
+
+        val filteredCoords = if (FilterDebugSettings.gpsFilterEnabled) {
+            val kalmanResult = gpsKalman.process(point.latitude, point.longitude, point.accuracyMeters, point.capturedAtEpochMs)
+            if (kalmanResult == null) {
+                FilterDebugSettings.incGpsRejected()
+                // Do not drop point even if Kalman innovation gate flags a spike; record raw fix
+                point.latitude to point.longitude
+            } else {
+                FilterDebugSettings.incGpsAccepted()
+                kalmanResult
+            }
+        } else {
+            point.latitude to point.longitude
+        }
+
+        val filteredPoint = point.copy(latitude = filteredCoords.first, longitude = filteredCoords.second)
+        liveGpsPoints.add(filteredPoint)
+        updateRecordingDistance(filteredPoint)
+        runOnUiThread {
+            binding.tvLiveGps.text = "Live GPS: ${formatGps(filteredPoint.latitude)}, ${formatGps(filteredPoint.longitude)}$accStr"
+            binding.tvRecordingDistance.text = "Distance: ${formatDistanceMeters(recordingDistanceMeters)}"
         }
     }
 
@@ -150,15 +237,24 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
     override fun onResume() {
         super.onResume()
         refreshStatus()
-        if (isPrimaryConnected() &&
-            instaCameraManager.previewStatus != InstaCameraManager.PREVIEW_STATUS_OPENED
-        ) {
-            startReconnectRecoveryLoop()
+        if (GpsUtils.hasLocationPermission() && GpsUtils.isGpsEnabled()) {
+            gpsTracker.start()
+        }
+        if (isPrimaryConnected()) {
+            if (instaCameraManager.previewStatus != InstaCameraManager.PREVIEW_STATUS_OPENED) {
+                startReconnectRecoveryLoop()
+            }
+        } else {
+            checkAutoConnectWifi()
         }
     }
 
     override fun onStop() {
         super.onStop()
+        NetworkManager.onWifiAvailableListener = null
+        if (!activeRecordingStarted) {
+            gpsTracker.stop()
+        }
         if (isFinishing) viewModel.closePreviewStream()
     }
 
@@ -168,6 +264,13 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
         viewModel.setOnCameraGyroDataListener(::onCameraGyroData)
         // Use area name passed from the list immediately so we never show "Unknown survey"
         surveyAreaNameFromList?.let { binding.tvSurveyName.text = it }
+        binding.tvLiveGps.text = "Live GPS: Acquiring satellite lock..."
+        if (GpsUtils.hasLocationPermission() && GpsUtils.isGpsEnabled()) {
+            gpsTracker.start()
+        } else if (!GpsUtils.hasLocationPermission()) {
+            checkPermissions()
+        }
+
         if (isPrimaryConnected()) {
             binding.capturePlayerView.postDelayed({
                 if (!isFinishing && !isDestroyed && isPrimaryConnected()) {
@@ -178,7 +281,7 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
             binding.cameraPlaceholder.visibility = View.VISIBLE
             binding.tvCameraStatus.text = "Camera: Disconnected"
             binding.tvRecordingState.text = "Recording: OFF"
-            binding.tvLiveGps.text = "Live GPS: waiting..."
+            checkAutoConnectWifi()
         }
         lifecycleScope.launch {
             survey = Survey360Database.get().surveyDao().getById(surveyId)
@@ -196,11 +299,28 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
     }
 
     override fun initListener() {
+        binding.tvGpsStatus.setOnClickListener {
+            if (!GpsUtils.hasLocationPermission()) {
+                checkPermissions()
+            } else if (!GpsUtils.isGpsEnabled()) {
+                startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                toast("Please turn on Device Location")
+            } else {
+                toast("GPS is active and connected")
+            }
+        }
+        NetworkManager.onWifiAvailableListener = {
+            lifecycleScope.launch(Dispatchers.Main) {
+                if (!isFinishing && !isDestroyed && !isPrimaryConnected()) {
+                    checkAutoConnectWifi()
+                }
+            }
+        }
         binding.btnReconnectCamera.setOnClickListener {
             CameraReconnectHelper.showReconnectDialog(this) { msg ->
                 toast(msg)
                 refreshStatus()
-                if (msg.startsWith("Reconnecting camera")) {
+                if (msg.startsWith("Reconnecting camera") || msg.contains("Connecting")) {
                     startReconnectRecoveryLoop()
                 }
             }
@@ -570,11 +690,28 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
             toast("Camera SD card is full. Free up space before recording again.")
             return false
         }
+        if (!GpsUtils.hasLocationPermission()) {
+            checkPermissions()
+            toast("Grant location permission to record GPS")
+            return false
+        }
         if (!GpsUtils.isGpsEnabled()) {
             toast("Enable GPS before recording")
+            startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
             return false
         }
         return true
+    }
+
+    private fun checkPermissions() {
+        val req = XXPermissions.with(this)
+            .permission(Permission.ACCESS_FINE_LOCATION, Permission.ACCESS_COARSE_LOCATION)
+        req.request { _, allGranted ->
+            refreshStatus()
+            if (allGranted && GpsUtils.isGpsEnabled()) {
+                gpsTracker.start()
+            }
+        }
     }
 
     private fun refreshStatus() {
@@ -590,9 +727,18 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
             binding.tvCameraStatus.setTextColor(0xFF000000.toInt())
             binding.tvCameraStatus.setBackgroundColor(0x22F44336.toInt()) // light red
         }
-        val gpsOn = GpsUtils.isGpsEnabled()
-        binding.tvGpsStatus.text = if (gpsOn) "GPS: ON" else "GPS: OFF"
-        binding.tvGpsStatus.setBackgroundColor(if (gpsOn) 0x2200C853.toInt() else 0x22F44336.toInt())
+        val gpsOn = GpsUtils.isGpsEnabled() && GpsUtils.hasLocationPermission()
+        if (!gpsOn) {
+            binding.tvGpsStatus.text = "GPS: OFF"
+            binding.tvGpsStatus.setTextColor(0xFF000000.toInt())
+            binding.tvGpsStatus.setBackgroundColor(0x22F44336.toInt())
+        } else if (currentGpsStatus != null) {
+            handleGpsStatusChange(currentGpsStatus!!)
+        } else {
+            binding.tvGpsStatus.text = "GPS: Searching..."
+            binding.tvGpsStatus.setTextColor(0xFF000000.toInt())
+            binding.tvGpsStatus.setBackgroundColor(0x22FFC107.toInt())
+        }
         binding.cameraPlaceholder.visibility = if (cameraConnected) View.GONE else View.VISIBLE
         if (cameraConnected && binding.tvCameraTemperature.text == "Temp: --") {
             binding.tvCameraTemperature.text = "Temp: Normal"
@@ -605,6 +751,23 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
             InstaCameraManager.CONNECT_TYPE_WIFI,
             InstaCameraManager.CONNECT_TYPE_USB
         )
+    }
+
+    private fun checkAutoConnectWifi() {
+        if (isPrimaryConnected() || isConnectingWifiCamera) return
+        val wifiNet = NetworkManager.cameraNet
+        if (wifiNet != null) {
+            isConnectingWifiCamera = true
+            binding.tvCameraStatus.text = "Camera: Connecting via Wi-Fi..."
+            binding.tvCameraStatus.setTextColor(0xFF000000.toInt())
+            binding.tvCameraStatus.setBackgroundColor(0x22FFC107.toInt())
+            NetworkManager.bindCameraNetwork()
+            instaCameraManager.openCamera(InstaCameraManager.CONNECT_TYPE_WIFI)
+            startReconnectRecoveryLoop()
+            binding.capturePlayerView.postDelayed({
+                isConnectingWifiCamera = false
+            }, 5000)
+        }
     }
 
     private fun startReconnectRecoveryLoop() {
@@ -931,10 +1094,16 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
         recordingStartedAtEpochMs = System.currentTimeMillis()
         cameraGyroBaseCameraTsMs = null
         cameraGyroBaseEpochMs = null
-        gpsFilter.reset()
+        gpsKalman.reset()
         imuFilter.reset()
         FilterDebugSettings.resetCounters()
-        binding.tvLiveGps.text = "Live GPS: waiting..."
+        if (latestGpsPoint != null) {
+            val acc = latestGpsPoint?.accuracyMeters?.takeIf { it < 999f }?.toInt()
+            val accStr = if (acc != null) " (±${acc}m)" else ""
+            binding.tvLiveGps.text = "Live GPS: ${formatGps(latestGpsPoint!!.latitude)}, ${formatGps(latestGpsPoint!!.longitude)}$accStr"
+        } else {
+            binding.tvLiveGps.text = "Live GPS: Waiting for GPS fix..."
+        }
         binding.tvRecordingTime.text = "Time: 00:00"
         binding.tvRecordingDistance.text = "Distance: 0.0 m"
         gpsTracker.start()
@@ -943,12 +1112,6 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
     }
 
     private fun stopLiveGpsTracking() {
-        gpsFilter.flush().forEach { point ->
-            latestGpsPoint = point
-            liveGpsPoints.add(point)
-            updateRecordingDistance(point)
-        }
-        gpsTracker.stop()
         phoneImuTracker.stop()
         cameraImuTracker.stop()
         if (!activeRecordingStarted) {
@@ -1068,7 +1231,11 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
                     System.currentTimeMillis() - recordingStartedAtEpochMs
                 }
                 binding.tvRecordingTime.text = "Time: ${formatDuration(elapsed)}"
-                binding.tvRecordingDistance.text = "Distance: ${formatDistanceMeters(recordingDistanceMeters)}"
+                if (liveGpsPoints.isEmpty()) {
+                    binding.tvRecordingDistance.text = "Distance: 0.0 m (GPS acquiring...)"
+                } else {
+                    binding.tvRecordingDistance.text = "Distance: ${formatDistanceMeters(recordingDistanceMeters)}"
+                }
                 delay(1000L)
             }
         }
@@ -1087,11 +1254,15 @@ class SurveyDashboardActivity : BaseActivity<ActivitySurveyDashboardBinding, Cap
         val prev = lastDistancePoint
         if (prev != null) {
             val delta = haversineMeters(prev.latitude, prev.longitude, point.latitude, point.longitude)
-            if (delta in 0.0..150.0) {
+            // Skip jitter steps below 0.5 * accuracy, and require delta <= 50m to reject outlier jumps
+            val minMove = kotlin.math.max(0.5, (point.accuracyMeters * 0.5).toDouble())
+            if (delta >= minMove && delta <= 50.0) {
                 recordingDistanceMeters += delta
+                lastDistancePoint = point
             }
+        } else {
+            lastDistancePoint = point
         }
-        lastDistancePoint = point
     }
 
     private fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {

@@ -5,52 +5,73 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
-import android.net.wifi.WifiInfo
-import android.text.TextUtils
+import com.arashivision.sdkcamera.camera.InstaCameraManager
 import com.survey.s2p.InstaApp
 import com.survey.s2p.ext.connectivityManager
-import com.survey.s2p.ext.wifiManager
 import com.elvishew.xlog.Logger
 import com.elvishew.xlog.XLog
 
-
 object NetworkManager {
 
-    private val logger: Logger = XLog.tag(NetworkManager::class.java.getSimpleName()).build()
+    private val logger: Logger = XLog.tag(NetworkManager::class.java.simpleName).build()
 
     var mobileNet: Network? = null
         private set
 
-    var wifiNet: Network?  = null
+    var wifiNet: Network? = null
+        private set
+
+    var onWifiAvailableListener: ((Network) -> Unit)? = null
+    var onWifiLostListener: ((Network) -> Unit)? = null
 
     val cameraNet: Network?
         get() {
-            connectivityManager.allNetworks.forEach { network ->
-                connectivityManager.getNetworkCapabilities(network)?.let {
-                    if (!it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
-                        return@forEach
-                    }
-                    if (it.transportInfo is WifiInfo) {
-                        val wifiInfoAddress =
-                            parseIpAddress((it.transportInfo as WifiInfo).ipAddress)
-                        val connectionInfoAddress =
-                            parseIpAddress(wifiManager.connectionInfo.ipAddress)
-                        if (TextUtils.equals(wifiInfoAddress, connectionInfoAddress)) {
-                            return network
-                        }
+            // 1. Check cached wifiNet
+            wifiNet?.let { net ->
+                val caps = runCatching { connectivityManager.getNetworkCapabilities(net) }.getOrNull()
+                if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                    return net
+                }
+            }
+            // 2. Scan all active networks for TRANSPORT_WIFI
+            runCatching {
+                connectivityManager.allNetworks.forEach { network ->
+                    val caps = connectivityManager.getNetworkCapabilities(network) ?: return@forEach
+                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                        wifiNet = network
+                        return network
                     }
                 }
             }
             return null
         }
 
+    fun bindCameraNetwork(): Boolean = kotlin.runCatching {
+        val net = cameraNet ?: run {
+            logger.w("bindCameraNetwork: No active Wi-Fi network found")
+            return false
+        }
+        val bound = connectivityManager.bindProcessToNetwork(net)
+        InstaCameraManager.getInstance().setNetIdToCamera(net.networkHandle)
+        logger.d("bindCameraNetwork: networkHandle=${net.networkHandle}, bound=$bound")
+        bound
+    }.getOrDefault(false)
+
+    fun unbindCameraNetwork() {
+        runCatching {
+            connectivityManager.bindProcessToNetwork(null)
+            logger.d("unbindCameraNetwork: unbound process network")
+        }
+    }
+
     private var mNetworkCallback: ConnectivityManager.NetworkCallback? = null
 
     fun startNetworkListener() {
         val connManager: ConnectivityManager =
             InstaApp.instance.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+
+        // Listen for all networks (cellular and wifi, with or without internet)
         val request = NetworkRequest.Builder()
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             .build()
@@ -58,36 +79,42 @@ object NetworkManager {
         mNetworkCallback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 super.onAvailable(network)
-                logger.d("onAvailable ==>" + network.networkHandle)
-                connManager.getNetworkCapabilities(network)?.also {
-                    if (it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
-                        wifiNet = network
-                    } else if (it.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
-                        mobileNet = network
-                    }
+                val caps = connManager.getNetworkCapabilities(network)
+                val isWifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+                val isCellular = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+                logger.d("onAvailable: handle=${network.networkHandle}, isWifi=$isWifi, isCellular=$isCellular")
+                if (isWifi) {
+                    wifiNet = network
+                    bindCameraNetwork()
+                    onWifiAvailableListener?.invoke(network)
+                } else if (isCellular) {
+                    mobileNet = network
                 }
             }
 
             override fun onLost(network: Network) {
                 super.onLost(network)
-                logger.d("onLost ==>" + network.networkHandle)
-                connManager.getNetworkCapabilities(network)?.also {
-                    if (it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
-                        wifiNet = null
-                    } else if (it.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
-                        mobileNet = null
-                    }
+                logger.d("onLost: handle=${network.networkHandle}")
+                if (wifiNet == network) {
+                    wifiNet = null
+                    unbindCameraNetwork()
+                    onWifiLostListener?.invoke(network)
+                } else if (mobileNet == network) {
+                    mobileNet = null
+                }
+            }
+
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                super.onCapabilitiesChanged(network, networkCapabilities)
+                if (networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                    wifiNet = network
                 }
             }
         }
-        connManager.registerNetworkCallback(request, mNetworkCallback!!)
-    }
-
-
-    private fun parseIpAddress(ip: Int): String {
-        return ((ip and 0xFF).toString() + "." +  // 提取第 4 字节（最低位）
-                ((ip ushr 8) and 0xFF) + "." +  // 提取第 3 字节
-                ((ip ushr 16) and 0xFF) + "." +  // 提取第 2 字节
-                ((ip ushr 24) and 0xFF)) // 提取第 1 字节（最高位）
+        runCatching {
+            connManager.registerNetworkCallback(request, mNetworkCallback!!)
+        }.onFailure {
+            logger.e("Failed to register network callback", it)
+        }
     }
 }

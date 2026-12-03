@@ -1,28 +1,61 @@
 # ---- Python / backend ----
-backend/.venv/
-backend/__pycache__/
-backend/*.pyc
-backend/*.pyo
-backend/*.pyd
-backend/.pytest_cache/
-backend/.mypy_cache/
-backend/.ruff_cache/
+**/.venv/
+.venv/
+venv/
+**/__pycache__/
+**/*.py[cod]
+**/*$py.class
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
 
-# Local backend runtime data
+# Secrets & environment files (keep templates like .env.example)
+**/.env
+**/.env.*
+!**/.env.example
+backend/.deploy-secrets.env
+
+# Local backend runtime data & downloaded binaries
 backend/survey360.db
+**/*.db
+**/*.sqlite
+**/*.sqlite3
 backend/storage/
+cloud-sql-proxy
+backend/cloud-sql-proxy
 
-# ---- Android / Gradle ----
+# ---- Heavy GPS / media / archive files ----
+/gps_tracks/
+/cleaned_json/
+/json_output_2/
+*.zip
+*.tar.gz
+*.tgz
+*.7z
+*.rar
+*.insv
+*.insp
+*.lrv
+
+# ---- Android / Gradle / Native libs ----
 **/.gradle/
+**/.kotlin/
 **/build/
 **/local.properties
+**/.cxx/
+**/.externalNativeBuild/
 **/*.apk
 **/*.aab
 **/*.ap_
 **/captures/
+# Heavy native SDK binaries (e.g. libarvbmg.so > 100MB GitHub limit)
+sdkdemo2/app/src/main/jniLibs/
+**/*.so
 
-# ---- IDE / OS ----
+# ---- IDE / OS / Logs ----
 .idea/
+**/.idea/
 *.iml
 .DS_Store
 Thumbs.db
+*.log

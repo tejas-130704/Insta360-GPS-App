@@ -61,13 +61,16 @@ open class BaseActivity<T : ViewBinding, V : BaseViewModel> : AppCompatActivity(
         }
     }
 
+    protected open fun createViewBinding(): T? = null
+    protected open fun createActivityViewModel(): V? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         logger.d("[lifecycle] " + javaClass.simpleName + " onCreate")
         super.onCreate(savedInstanceState)
         UiSoundManager.init(applicationContext)
-        this.binding = ViewBindingUtils.createBinding(javaClass, layoutInflater, 0, null)
+        this.binding = createViewBinding() ?: ViewBindingUtils.createBinding(javaClass, layoutInflater, 0, null)
         setContentView(this.binding.root)
-        this.viewModel = createViewModel(this, 1)
+        this.viewModel = createActivityViewModel() ?: createViewModel(this, 1)
         lifecycleScope.launch {
             viewModel.event.collect { onEvent(it) }
         }

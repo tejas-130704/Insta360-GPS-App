@@ -168,6 +168,61 @@ Notes:
 
 ## Safe deploy to GCP (without breaking current workflow)
 
+### New GCP project (first deploy)
+
+Target project:
+
+```text
+PROJECT_ID=drishti-s2p-app
+REGION=asia-south1
+SERVICE_URL=https://survey360-backend-h3zvuuu25q-el.a.run.app
+```
+
+**Manual (Console, one-time):**
+
+1. **Billing** enabled on `drishti-s2p-app`.
+2. `gcloud auth login` (+ `gcloud auth application-default login` if using ADC).
+3. **Public Cloud Run access (required for Android app):** if deploy warns that IAM policy for `allUsers` failed, your **organization policy** blocks public invokers. An org admin must allow `allUsers` as `roles/run.invoker` on Cloud Run for this project (constraint `iam.allowedPolicyMemberDomains`), then run:
+
+```bash
+gcloud run services add-iam-policy-binding survey360-backend \
+  --region=asia-south1 --project=drishti-s2p-app \
+  --member=allUsers --role=roles/run.invoker
+```
+
+Until that is fixed, only authenticated GCP callers can reach the service (Android uploads will get **403**).
+
+**Automated deploy (from `backend/`):**
+
+```bash
+export PROJECT_ID=drishti-s2p-app
+export DB_PASSWORD="$(openssl rand -base64 24)"   # save this somewhere safe
+bash ./deploy_gcp_project.sh
+```
+
+The script will:
+
+- enable required APIs
+- create Cloud SQL Postgres (`survey360-sql`) + database `survey360` if missing
+- deploy Cloud Run `survey360-backend` with env vars (`DATABASE_URL`, `SECRET_KEY`, `PROCESSING_API_KEY`, …)
+- write secrets to `backend/.deploy-secrets.env` (gitignored)
+- set `sdkdemo2/gradle.properties` → `SURVEY_API_BASE_URL_RELEASE=<new Cloud Run URL>/`
+
+Then rebuild the Android release APK:
+
+```bash
+cd ../sdkdemo2
+./gradlew :app:assembleRelease
+```
+
+Smoke test after deploy:
+
+```bash
+source .deploy-secrets.env
+curl -sS "$SERVICE_URL/health"
+SERVICE_URL="$SERVICE_URL" bash ./smoke_upload_verify.sh
+```
+
 ### Redeploy application code only (existing service)
 
 Use this when Cloud Run, Cloud SQL, secrets, and environment variables are **already** configured and you only need to ship a new revision after changing files under `backend/` (for example `app.py`). This avoids accidentally replacing the whole env block or dropping the database connection.

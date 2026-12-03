@@ -19,9 +19,16 @@ import com.survey.s2p.ui.connect.ConnectViewModel
 import com.arashivision.sdkcamera.camera.InstaCameraManager
 import com.hjq.permissions.Permission
 import com.hjq.permissions.XXPermissions
+import androidx.lifecycle.ViewModelProvider
 import kotlinx.coroutines.launch
 
 class SurveyListActivity : BaseActivity<ActivitySurveyListBinding, ConnectViewModel>() {
+    override fun createViewBinding(): ActivitySurveyListBinding =
+        ActivitySurveyListBinding.inflate(layoutInflater)
+
+    override fun createActivityViewModel(): ConnectViewModel =
+        ViewModelProvider(this)[ConnectViewModel::class.java]
+
     private val adapter = SurveyAdapter(::openSurveyDashboard)
     private val createSurveyLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         refreshSurveys()

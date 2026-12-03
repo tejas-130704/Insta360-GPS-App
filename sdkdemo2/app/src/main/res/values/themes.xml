@@ -1,5 +1,15 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
-    <style name="Theme.NewSDKDemo" parent="Theme.AppCompat.DayNight.NoActionBar"/>
-
+    <!-- Base application theme configured for Light Mode and iOS styling -->
+    <style name="Theme.NewSDKDemo" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ios_bg</item>
+        <item name="android:colorBackground">@color/ios_bg</item>
+        <item name="android:statusBarColor">@color/ios_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="colorPrimary">@color/ios_primary</item>
+        <item name="colorPrimaryVariant">@color/ios_primary_pressed</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <item name="colorSecondary">@color/ios_primary</item>
+        <item name="android:textColorPrimary">@color/ios_text_primary</item>
+        <item name="android:textColorSecondary">@color/ios_text_secondary</item>
+    </style>
 </resources>
